@@ -39,18 +39,19 @@ const TYPE_ITEMS = [
 ];
 
 export default function Legend() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
 
   return (
     <div className={`legend ${open ? 'legend--open' : ''}`}>
       <button
-        className="legend__toggle"
+        className={`legend__toggle${open ? '' : ' legend__toggle--labelled'}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={open ? 'Collapse legend' : 'Expand legend'}
         title={open ? 'Collapse legend' : 'Expand legend'}
       >
         <IconChevronRight size={14} className={`legend__chevron ${open ? 'legend__chevron--open' : ''}`} />
+        {!open && <span>Legend</span>}
       </button>
 
       {open && (

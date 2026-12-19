@@ -52,7 +52,7 @@ def test_token_spike_history_is_large():
 
 def test_adapter_agent_id_mapping():
     """agent_id_by_run changes span identity; unmapped runs keep the default."""
-    from agentscope import LangGraphAdapter
+    from spanquarry import LangGraphAdapter
     mapping = {"BillingAgent": "billing-agent"}
     adapter = LangGraphAdapter("root-id", "t", agent_id_by_run=mapping)
     assert adapter._resolve_agent_id("BillingAgent") == "billing-agent"

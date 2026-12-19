@@ -26,8 +26,8 @@ add_repo_paths()
 sys.path.insert(0, str(REPO_ROOT / "examples" / "langgraph_demo_agent"))
 
 from branching_agent import build_branching_graph
-from agentscope import LangGraphAdapter
-from agentscope.sender import sender
+from spanquarry import LangGraphAdapter
+from spanquarry.sender import sender
 
 
 SEED = 20260830
@@ -173,9 +173,9 @@ async def main() -> int:
             "delivery_transport": (
                 "httpx MockTransport returning HTTP 202"
                 if args.delivery_transport == "mock"
-                else "live configured AgentScope ingest endpoint"
+                else "live configured SpanQuarry ingest endpoint"
             ),
-            "ingest_url": os.environ.get("AGENTSCOPE_INGEST_URL", "http://localhost:8000/ingest"),
+            "ingest_url": os.environ.get("SPANQUARRY_INGEST_URL", "http://localhost:8000/ingest"),
         },
         "configurations": [
             await _configuration("cpu_trivial", 0.0, args.runs, args.warmup),

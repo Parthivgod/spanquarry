@@ -5,9 +5,9 @@ import httpx
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
-from agentscope.schema import Span, SpanStatus
-from agentscope.config import is_redaction_enabled, set_redaction_enabled, reset_redaction_config
-from agentscope.sender import AsyncEventSender
+from spanquarry.schema import Span, SpanStatus
+from spanquarry.config import is_redaction_enabled, set_redaction_enabled, reset_redaction_config
+from spanquarry.sender import AsyncEventSender
 
 @pytest.fixture(autouse=True)
 def cleanup_redaction():
@@ -16,16 +16,16 @@ def cleanup_redaction():
     reset_redaction_config()
 
 def test_redaction_config_defaults():
-    os.environ.pop("AGENTSCOPE_REDACT_ENABLED", None)
+    os.environ.pop("SPANQUARRY_REDACT_ENABLED", None)
     reset_redaction_config()
     assert is_redaction_enabled() is False
 
 def test_redaction_config_env_var():
-    os.environ["AGENTSCOPE_REDACT_ENABLED"] = "true"
+    os.environ["SPANQUARRY_REDACT_ENABLED"] = "true"
     reset_redaction_config()
     assert is_redaction_enabled() is True
 
-    os.environ["AGENTSCOPE_REDACT_ENABLED"] = "false"
+    os.environ["SPANQUARRY_REDACT_ENABLED"] = "false"
     reset_redaction_config()
     assert is_redaction_enabled() is False
 

@@ -1,23 +1,23 @@
 import { memo } from 'react';
 import { IconWarning } from './icons';
-import { ruleLabel } from '../anomalyEvidence';
 import './AlertBadge.css';
 
 interface AlertBadgeProps {
-  rule: string;
+  label: string;
+  count?: number;
 }
 
 /**
  * AlertBadge — anomaly flag chip pinned to a flagged node's corner.
  *
- * Shows the rule's display name (e.g. "Failure Loop") instead of the raw
- * wire key where a friendly label exists (anomalyEvidence.RULE_META).
+ * Shows the presentation label and the number of alert episodes anchored
+ * to this node. Historical storm records can therefore use their old scope.
  */
-function AlertBadge({ rule }: AlertBadgeProps) {
+function AlertBadge({ label, count = 1 }: AlertBadgeProps) {
   return (
     <div className="alert-badge">
       <span className="alert-badge__icon"><IconWarning size={11} /></span>
-      <span className="alert-badge__text">{ruleLabel(rule)}</span>
+      <span className="alert-badge__text">{label}{count > 1 ? ` +${count - 1}` : ''}</span>
     </div>
   );
 }

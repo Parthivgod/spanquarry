@@ -2,7 +2,7 @@ param(
     [string]$ExampleDir = "examples/langgraph_demo_agent"
 )
 
-Write-Host "Running AgentScope Dev Preflight Checks..." -ForegroundColor Cyan
+Write-Host "Running SpanQuarry Dev Preflight Checks..." -ForegroundColor Cyan
 
 # 1. Check Docker Desktop
 Write-Host "1. Checking Docker... " -NoNewline

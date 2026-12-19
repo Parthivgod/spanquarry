@@ -2,13 +2,14 @@ FROM python:3.11-slim@sha256:1042b61448fef4ba92d16a8c7eb4996d027568ce64792a7877f
 
 WORKDIR /app
 
-COPY sdk /app/sdk
-COPY constraints /app/constraints
-RUN pip install -c /app/constraints/evaluation.txt -e /app/sdk
+COPY sdk/pyproject.toml /app/sdk/
+COPY sdk/spanquarry /app/sdk/spanquarry
+COPY constraints/evaluation.txt /app/constraints/
 COPY backend/requirements.txt /app/backend-requirements.txt
-RUN pip install -c /app/constraints/evaluation.txt -r /app/backend-requirements.txt
+RUN pip install --no-cache-dir -c /app/constraints/evaluation.txt -e /app/sdk -r /app/backend-requirements.txt
 
-COPY backend /app/backend
+COPY backend/app /app/backend/app
+COPY LICENSE /usr/share/doc/spanquarry/LICENSE
 WORKDIR /app/backend
 ENV PYTHONPATH=/app/backend
 

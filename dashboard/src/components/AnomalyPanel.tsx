@@ -18,14 +18,35 @@
  */
 
 import { useMemo, type CSSProperties } from 'react';
-import { type AnomalyEvent, type SpanEvent } from '../hooks/useEventSource';
-import { buildAnomalyEvidence, ruleLabel, RULE_META, type PatternStep } from '../anomalyEvidence';
+import { type SpanEvent } from '../hooks/useEventSource';
+import type { PresentedAlert } from '../alertPresentation';
+import { buildAnomalyEvidence, displayRuleMeta, type ContributingCall, type PatternStep } from '../anomalyEvidence';
 import { IconWarning, IconArrowRight, IconCheck, IconX, IconSpinner } from './icons';
 import './AnomalyPanel.css';
 
 interface AnomalyPanelProps {
-  anomaly: AnomalyEvent;
+  alert: PresentedAlert;
   events: SpanEvent[];
+}
+
+function ContributingCalls({ calls, total, title, note }: { calls: ContributingCall[]; total: number; title: string; note: string }) {
+  return (
+    <div>
+      <h4 className="anomaly-panel__evidence-title">{title}</h4>
+      {calls.length === 0 ? <p className="anomaly-panel__note">No completed contributing calls are available in this trace.</p> : (
+        <div className="anomaly-panel__contributors" role="list">
+          {calls.map((call) => (
+            <div className="anomaly-panel__contributor" role="listitem" key={call.spanId} title={call.spanId}>
+              <span className="anomaly-panel__contributor-name">{call.name} <small>({call.spanType.replaceAll('_', ' ')})</small></span>
+              <span>{call.tokens != null ? `${call.tokens.toLocaleString()} tok` : ''}</span>
+              <span>{call.durationMs != null ? formatDuration(call.durationMs) : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="anomaly-panel__note">{note}{total > calls.length ? ` Showing ${calls.length} of ${total}.` : ''}</p>
+    </div>
+  );
 }
 
 function formatDuration(ms: number | null): string {
@@ -119,26 +140,29 @@ function PathEvidence({ path, repeatedAgent }: { path: string[]; repeatedAgent: 
   );
 }
 
-export default function AnomalyPanel({ anomaly, events }: AnomalyPanelProps) {
+export default function AnomalyPanel({ alert, events }: AnomalyPanelProps) {
+  const anomaly = alert.primary;
   const evidence = useMemo(() => buildAnomalyEvidence(anomaly, events), [anomaly, events]);
-  const meta = RULE_META[anomaly.rule];
+  const meta = displayRuleMeta(anomaly);
   const reason =
     typeof anomaly.details?.reason === 'string' && anomaly.details.reason
       ? anomaly.details.reason
       : null;
-  const description = meta?.description ?? reason ?? 'This span matched an anomaly detection rule.';
+  const description = meta.description;
+  const groupedCrash = anomaly.rule === 'crashes' && alert.rawFindings.length > 1;
 
   return (
     <section className="anomaly-panel" aria-label="Anomaly detail">
       <div className="anomaly-panel__header">
         <span className="anomaly-panel__header-icon"><IconWarning size={16} /></span>
         <div>
-          <h3 className="anomaly-panel__title">Anomaly Detected</h3>
-          <span className="anomaly-panel__rule-chip">{ruleLabel(anomaly.rule)}</span>
+          <h3 className="anomaly-panel__title">{groupedCrash ? 'Failure episode' : 'Anomaly Detected'}</h3>
+          <span className="anomaly-panel__rule-chip">{meta.label}</span>
         </div>
       </div>
 
       <p className="anomaly-panel__description">{description}</p>
+      {groupedCrash && <p className="anomaly-panel__note">One error propagated through {alert.rawFindings.length} spans. The worker retained a separate raw finding for each span.</p>}
       {reason && reason !== description && (
         <p className="anomaly-panel__reason"><strong>Observed:</strong> {reason}</p>
       )}
@@ -150,9 +174,11 @@ export default function AnomalyPanel({ anomaly, events }: AnomalyPanelProps) {
             <CallPattern steps={evidence.steps} repeatCount={evidence.repeatCount} windowSeconds={evidence.windowSeconds} />
           </>
         )}
-        {evidence.kind === 'threshold' && (
+        {evidence.kind === 'threshold' && <>
+          {evidence.scope && <p className="anomaly-panel__note"><strong>Timed scope:</strong> {evidence.scope}</p>}
           <ThresholdBar value={evidence.value} threshold={evidence.threshold} unit={evidence.unit} metricLabel={evidence.metricLabel} />
-        )}
+          {evidence.context && <ContributingCalls {...evidence.context} />}
+        </>}
         {evidence.kind === 'exception' && (
           <>
             {evidence.exceptionDetails && (
@@ -171,6 +197,10 @@ export default function AnomalyPanel({ anomaly, events }: AnomalyPanelProps) {
           <pre className="anomaly-panel__exception">{JSON.stringify(evidence.details, null, 2)}</pre>
         )}
       </div>
+      {groupedCrash && <details className="anomaly-panel__raw">
+        <summary>{alert.rawFindings.length} raw worker findings</summary>
+        <pre>{JSON.stringify(alert.rawFindings, null, 2)}</pre>
+      </details>}
     </section>
   );
 }

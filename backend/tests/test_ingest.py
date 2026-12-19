@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from agentscope.schema import Span
+from spanquarry.schema import Span
 from app.ingest import app
 from datetime import datetime, timezone
 import os
@@ -9,9 +9,9 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def set_env():
-    os.environ["AGENTSCOPE_API_KEY"] = "test-secret-key"
+    os.environ["SPANQUARRY_API_KEY"] = "test-secret-key"
     yield
-    del os.environ["AGENTSCOPE_API_KEY"]
+    del os.environ["SPANQUARRY_API_KEY"]
 
 def get_valid_span_payload():
     return {
@@ -55,6 +55,23 @@ def test_ingest_invalid_payload():
     del invalid_payload["span_type"] # Missing required field
     response = client.post("/ingest", json=invalid_payload, headers=headers)
     assert response.status_code == 422 # Pydantic validation error
+
+
+@pytest.mark.parametrize("status", [None, "ok", "error"])
+def test_ingest_additive_tool_status(status):
+    payload = get_valid_span_payload()
+    payload.update(span_type="tool_call", tool_status=status)
+    response = client.post("/ingest", json=payload,
+                           headers={"Authorization": "Bearer test-secret-key"})
+    assert response.status_code == 200
+
+
+def test_ingest_rejects_invalid_tool_status():
+    payload = get_valid_span_payload()
+    payload.update(span_type="tool_call", tool_status="unknown")
+    response = client.post("/ingest", json=payload,
+                           headers={"Authorization": "Bearer test-secret-key"})
+    assert response.status_code == 422
 
 
 def test_backend_redis_client_has_bounded_reconnect_policy():

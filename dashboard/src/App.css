@@ -1,5 +1,5 @@
 /*
- * App.css — Chrome styles for the AgentScope dashboard shell.
+ * App.css — Chrome styles for the SpanQuarry dashboard shell.
  *
  * UI redesign (FR-6): header carries run context + a prominent anomaly
  * badge; a dedicated stats bar sits under it; the segmented LIVE/
@@ -26,6 +26,86 @@
   flex-direction: column;
 }
 
+.app__workbench {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.app__workbench > .app__canvas { min-width: 0; }
+
+/* Keep application chrome non-selectable; inspection payloads stay untouched. */
+.mode-banner,
+.app__header,
+.app__trace-select,
+.app__metrics,
+.app__global-stats,
+.app__playback {
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.app__connection {
+  cursor: pointer;
+}
+
+/* ── Persistent mode banner ─────────────────────────────────────── */
+.mode-banner {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 6px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: #151622;
+  color: #cbd5e1;
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+.mode-banner__indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #94a3b8;
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.1);
+}
+
+.mode-banner__detail { color: var(--text-secondary); }
+
+.mode-banner--live {
+  color: #bbf7d0;
+  background: rgba(20, 83, 45, 0.42);
+  border-color: rgba(74, 222, 128, 0.28);
+}
+
+.mode-banner--live .mode-banner__indicator {
+  background: var(--status-complete);
+  box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.12);
+  animation: liveIndicatorPulse 1.8s ease-in-out infinite;
+}
+
+.mode-banner--simulated {
+  color: #ddd6fe;
+  background: linear-gradient(90deg, rgba(76, 29, 149, 0.48), rgba(30, 64, 175, 0.36));
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+.mode-banner--simulated .mode-banner__indicator {
+  background: #a78bfa;
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.13);
+}
+
+@keyframes liveIndicatorPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.75); }
+}
+
 /* ── Header ──────────────────────────────────────────────────────── */
 .app__header {
   display: flex;
@@ -33,8 +113,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 0 20px;
-  height: 56px;
-  min-height: 56px;
+  min-height: 58px;
   background: var(--bg-surface);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-subtle);
@@ -156,22 +235,32 @@
   background: currentColor;
 }
 
-.app__connection--on {
+.app__connection--connected {
   color: var(--status-complete);
   background: rgba(74, 222, 128, 0.1);
   border-color: rgba(74, 222, 128, 0.3);
 }
 
-.app__connection--off {
+.app__connection--offline {
   color: var(--status-error);
   background: rgba(248, 113, 113, 0.1);
   border-color: rgba(248, 113, 113, 0.3);
 }
 
-.app__connection--replay {
-  color: var(--accent-purple);
-  background: rgba(139, 92, 246, 0.1);
-  border-color: rgba(139, 92, 246, 0.3);
+.app__connection--connecting,
+.app__connection--reconnecting {
+  color: var(--accent-amber);
+  background: rgba(251, 191, 36, 0.08);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+.app__connection--reconnecting .app__connection-dot,
+.app__connection--connecting .app__connection-dot {
+  animation: connectionBlink 1.2s ease-in-out infinite;
+}
+
+@keyframes connectionBlink {
+  50% { opacity: 0.25; }
 }
 
 /* ── Redaction indicator — READ-ONLY (Decision #4) ───────────────── */
@@ -187,7 +276,7 @@
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   color: var(--text-muted);
-  cursor: help;
+  cursor: pointer;
   white-space: nowrap;
 }
 
@@ -238,6 +327,199 @@
   box-shadow: 0 2px 8px rgba(139, 92, 246, 0.35);
 }
 
+.app__segment--live {
+  background: #166534;
+  box-shadow: 0 2px 8px rgba(74, 222, 128, 0.2);
+}
+
+.app__segment:disabled,
+.app__action:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+/* ── Global system statistics popover ───────────────────────────── */
+.app__system-health {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(34, 211, 238, 0.24);
+  border-radius: var(--radius-md);
+  background: rgba(8, 47, 73, 0.22);
+  color: #a5f3fc;
+  font: 600 10.5px/1 var(--font-ui);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.app__system-health:hover,
+.app__system-health[data-state='open'] {
+  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(8, 47, 73, 0.44);
+}
+
+.app__system-health:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.app__global-stats {
+  z-index: 120;
+  width: 310px;
+  max-width: calc(100vw - 24px);
+  padding: 14px;
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  border-radius: var(--radius-lg);
+  background: rgba(12, 13, 22, 0.97);
+  color: var(--text-primary);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52), 0 0 24px rgba(34, 211, 238, 0.06);
+  backdrop-filter: blur(18px);
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+
+.app__global-stats-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.app__global-stats-eyebrow {
+  color: var(--accent-cyan);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.app__global-stats-title {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.app__global-stats-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.app__global-stats-close:hover {
+  color: var(--text-primary);
+  border-color: var(--border-medium);
+}
+
+.app__global-stats-close:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.app__global-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.app__global-stat {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: rgba(34, 211, 238, 0.04);
+}
+
+.app__global-stat--anomalous {
+  background: rgba(251, 146, 60, 0.05);
+  border-color: rgba(251, 146, 60, 0.15);
+}
+
+.app__global-stat-icon {
+  display: inline-flex;
+  grid-row: 1 / 3;
+  color: var(--accent-cyan);
+}
+
+.app__global-stat--anomalous .app__global-stat-icon,
+.app__global-stat--anomalous .app__global-stat-value {
+  color: var(--status-anomaly);
+}
+
+.app__global-stat-value {
+  align-self: end;
+  color: var(--text-primary);
+  font: 700 17px/1 var(--font-mono);
+}
+
+.app__global-stat-label {
+  align-self: start;
+  color: var(--text-secondary);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.35px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.app__global-stats-source {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--accent-purple);
+  font-size: 9px;
+}
+
+.app__global-stats-arrow {
+  fill: rgba(12, 13, 22, 0.97);
+}
+
+.app__action {
+  appearance: none;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  padding: 6px 10px;
+  font: 600 10.5px/1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.app__action:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.app__action:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.app__action--demo {
+  color: #ede9fe;
+  border-color: rgba(139, 92, 246, 0.55);
+  background: rgba(91, 33, 182, 0.42);
+}
+
 /* ── Trace select (historical mode) ──────────────────────────────── */
 .app__trace-select {
   background: var(--bg-inset);
@@ -256,19 +538,35 @@
   outline-offset: 1px;
 }
 
-/* ── Stats bar — the run at a glance ─────────────────────────────── */
-.app__statsbar {
+/* ── Current-trace metrics ──────────────────────────────────────── */
+.app__metrics {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 10px 20px;
-  height: 68px;
-  min-height: 68px;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 9px 20px;
+  min-height: 82px;
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border-subtle);
   z-index: 19;
   overflow-x: auto;
+}
+
+.app__metric-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: max-content;
+}
+
+.app__metric-heading {
+  width: 58px;
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
 }
 
 .app__stat {
@@ -333,20 +631,188 @@
   .app__run-id {
     max-width: 180px;
   }
+
+  .app__header {
+    overflow-x: auto;
+  }
 }
 
-/* ── Error banner (historical load failure) ──────────────────────── */
-.app__error-banner {
-  background: #7f1d1d;
-  color: #fecaca;
-  padding: 8px 20px;
-  font-size: 0.875rem;
+/* ── Non-blocking transport/fallback notice ─────────────────────── */
+.app__notice {
+  background: rgba(120, 53, 15, 0.72);
+  color: #fde68a;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+  padding: 6px 20px;
+  font-size: 11px;
 }
 
 /* ── Canvas ──────────────────────────────────────────────────────── */
 .app__canvas {
   flex: 1;
+  min-height: 0;
   position: relative;
+}
+
+/* Steps / Full trace switch — top centre of the canvas */
+.app__view-toggle {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border-medium);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  backdrop-filter: blur(8px);
+}
+
+.app__view-toggle button {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.app__view-toggle button:hover { color: var(--text-primary); }
+
+.app__view-toggle button.is-active {
+  background: rgba(139, 92, 246, 0.2);
+  color: #ddd6fe;
+}
+
+.app__view-toggle button:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: 1px;
+}
+
+.app__canvas-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.app__canvas-empty-icon {
+  color: var(--accent-purple);
+  font-size: 24px;
+}
+
+/* ── Floating simulation playback ───────────────────────────────── */
+.app__playback {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 6px;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+  border-radius: 999px;
+  background: rgba(12, 13, 22, 0.92);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), 0 0 24px rgba(139, 92, 246, 0.1);
+  backdrop-filter: blur(16px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.app__playback--inspect-open {
+  left: calc((100% - min(420px, 90vw)) / 2);
+}
+
+.app__playback-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px 0 6px;
+  color: var(--text-secondary);
+  font: 600 10px/1 var(--font-ui);
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.app__playback-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a78bfa;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
+}
+
+.app__playback-status--running .app__playback-status-dot {
+  animation: liveIndicatorPulse 1.8s ease-in-out infinite;
+}
+
+.app__playback-status--stopped .app__playback-status-dot {
+  background: var(--accent-amber);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.12);
+}
+
+.app__playback-status--complete .app__playback-status-dot {
+  background: var(--status-complete);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.12);
+}
+
+.app__playback-divider {
+  width: 1px;
+  height: 22px;
+  margin-right: 2px;
+  background: var(--border-medium);
+}
+
+.app__playback-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 10.5px/1 var(--font-ui);
+  cursor: pointer;
+}
+
+.app__playback-button:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.app__playback-button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.app__playback-button--primary {
+  color: #ede9fe;
+  border-color: rgba(139, 92, 246, 0.4);
+  background: rgba(91, 33, 182, 0.42);
+}
+
+.app__playback-stop-icon {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
 /* ── React Flow overrides ────────────────────────────────────────── */
@@ -413,10 +879,19 @@
 
 /* MiniMap */
 .app__minimap {
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
+  overflow: hidden !important;
+  background: rgba(8, 9, 15, 0.82) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: var(--radius-md) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42) !important;
+  backdrop-filter: blur(10px) !important;
+}
+
+@media (max-width: 700px) {
+  .app__playback-status,
+  .app__playback-divider {
+    display: none;
+  }
 }
 
 /* React Flow attribution (hidden via proOptions but belt-and-suspenders) */

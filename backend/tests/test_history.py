@@ -11,10 +11,10 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def set_env():
-    os.environ["AGENTSCOPE_API_KEY"] = "test-secret-key"
+    os.environ["SPANQUARRY_API_KEY"] = "test-secret-key"
     yield
-    if "AGENTSCOPE_API_KEY" in os.environ:
-        del os.environ["AGENTSCOPE_API_KEY"]
+    if "SPANQUARRY_API_KEY" in os.environ:
+        del os.environ["SPANQUARRY_API_KEY"]
 
 def get_valid_span_payload(span_id):
     return {
@@ -80,15 +80,87 @@ def test_traces_lists_distinct_trace_ids_most_recent_first():
 
     response = client.get("/traces")
     assert response.status_code == 200
-    trace_ids = response.json()["trace_ids"]
+    data = response.json()
+    trace_ids = data["trace_ids"]
     assert set(trace_ids) == {"tr-a", "tr-b"}
     # tr-a has the most recent event, so it must be listed first
     assert trace_ids[0] == "tr-a"
+    summaries = {trace["trace_id"]: trace for trace in data["traces"]}
+    assert summaries["tr-a"]["is_complete"] is True
+    assert summaries["tr-a"]["status"] == "success"
+    assert summaries["tr-a"]["start_time"]
+    assert summaries["tr-a"]["end_time"]
 
 def test_traces_empty_stream():
     response = client.get("/traces")
     assert response.status_code == 200
     assert response.json()["trace_ids"] == []
+    assert response.json()["traces"] == []
+
+
+def test_traces_metadata_uses_latest_lifecycle_state():
+    headers = {"Authorization": "Bearer test-secret-key"}
+    active = get_valid_span_payload("lifecycle-1")
+    active["trace_id"] = "tr-lifecycle"
+    active["end_time"] = None
+    active["output"] = None
+    assert client.post("/ingest", json=active, headers=headers).status_code == 200
+
+    response = client.get("/traces")
+    summary = response.json()["traces"][0]
+    assert summary["is_complete"] is False
+    assert summary["status"] == "active"
+    assert summary["end_time"] is None
+
+    completed = dict(active)
+    completed["end_time"] = datetime.now(timezone.utc).isoformat()
+    completed["output"] = {"ok": True}
+    assert client.post("/ingest", json=completed, headers=headers).status_code == 200
+
+    response = client.get("/traces")
+    summary = response.json()["traces"][0]
+    assert summary["is_complete"] is True
+    assert summary["status"] == "success"
+    assert summary["end_time"] == completed["end_time"]
+
+
+def test_stats_counts_distinct_traces_with_anomalies_and_process_uptime():
+    import asyncio
+    from app.redis_client import get_redis
+
+    headers = {"Authorization": "Bearer test-secret-key"}
+    for trace_id in ("stats-clean", "stats-anomalous", "stats-index-only"):
+        span = get_valid_span_payload(f"{trace_id}-span")
+        span["trace_id"] = trace_id
+        assert client.post("/ingest", json=span, headers=headers).status_code == 200
+
+    async def _write_flags():
+        r = get_redis()
+        for rule in ("failure_loops", "token_spikes"):
+            await r.xadd("agentscope:anomalies", {"payload": json.dumps({
+                "rule": rule,
+                "span_id": "stats-anomalous-span",
+                "trace_id": "stats-anomalous",
+                "agent_id": "agent-1",
+                "details": {"reason": "test"},
+                "is_anomaly": True,
+            })})
+        await r.rpush("agentscope:anomaly-trace:stats-index-only", json.dumps({
+            "rule": "timeouts",
+            "span_id": "stats-index-only-span",
+            "trace_id": "stats-index-only",
+            "agent_id": "agent-1",
+            "details": {"reason": "indexed only"},
+            "is_anomaly": True,
+        }))
+
+    asyncio.run(_write_flags())
+    response = client.get("/stats")
+    assert response.status_code == 200
+    assert response.json()["total_traces"] == 3
+    assert response.json()["anomalous_traces"] == 2
+    assert response.json()["uptime_seconds"] > 0
+    assert response.json()["generated_at"].endswith("+00:00")
 
 def test_history_includes_persisted_anomaly_flags():
     """FR-8 / Flow 5: replay must carry the worker-persisted anomaly flags."""

@@ -1,16 +1,13 @@
 /**
- * useEventSource.ts — Hook for consuming span events, supporting live WS and historical mode.
- *
- * References:
- *   - Build Plan §4 Track C Week 7: historical replay
- *   - RULES.md invariant #5: one rendering component fed by multiple event sources
+ * Always-on live WebSocket transport. It reports connectivity separately from
+ * data arrival so an open-but-silent socket never forces the dashboard to LIVE.
  */
-
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import type { SocketStatus } from '../state/dashboardState';
 
 export type SpanStatus = {
   status: 'success' | 'error';
-  exception_details?: string;
+  exception_details?: string | null;
 };
 
 export type TokenUsage = {
@@ -25,17 +22,20 @@ export type SpanEvent = {
   parent_span_id: string | null;
   span_type: 'llm_call' | 'tool_call' | 'delegation' | 'state_update';
   name: string;
-  input: any;
-  output: any;
+  input: unknown;
+  output: unknown;
   start_time: string;
   end_time: string | null;
   status: SpanStatus;
   token_usage: TokenUsage | null;
   agent_id: string;
-  _agentscope_stream?: string;
-  _agentscope_stream_id?: string;
-  _agentscope_event_cursor?: string;
-  _agentscope_anomaly_cursor?: string;
+  delegation_chain?: string[];
+  hop_number?: number;
+  progress_fingerprint?: string | null;
+  _spanquarry_stream?: string;
+  _spanquarry_stream_id?: string;
+  _spanquarry_event_cursor?: string;
+  _spanquarry_anomaly_cursor?: string;
 };
 
 export type AnomalyEvent = {
@@ -43,137 +43,113 @@ export type AnomalyEvent = {
   span_id: string;
   trace_id: string;
   agent_id: string;
-  details: any;
+  details: Record<string, unknown>;
   is_anomaly: boolean;
-  _agentscope_stream?: string;
-  _agentscope_stream_id?: string;
-  _agentscope_event_cursor?: string;
-  _agentscope_anomaly_cursor?: string;
+  detected_at?: string;
+  rule_version?: string;
+  contributing_span_ids?: string[];
+  threshold_snapshot?: Record<string, unknown>;
+  _spanquarry_stream?: string;
+  _spanquarry_stream_id?: string;
+  _spanquarry_event_cursor?: string;
+  _spanquarry_anomaly_cursor?: string;
 };
 
-export function useEventSource(url: string, mode: 'live' | 'historical', traceId: string | null) {
-  const [events, setEvents] = useState<SpanEvent[]>([]);
-  const [anomalies, setAnomalies] = useState<Record<string, AnomalyEvent>>({});
-  const [isConnected, setIsConnected] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+type EventSourceHandlers = {
+  onSpan: (event: SpanEvent) => void;
+  onAnomaly: (event: AnomalyEvent) => void;
+  onStatus: (status: SocketStatus, error?: string | null) => void;
+  onReconnectExpired: () => void;
+};
+
+export const RECONNECT_WINDOW_MS = 8_000;
+
+function websocketUrl(path: string): string {
+  const url = new URL(path, window.location.href);
+  url.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
+export function useEventSource(path: string, handlers: EventSourceHandlers): void {
+  const { onSpan, onAnomaly, onStatus, onReconnectExpired } = handlers;
 
   useEffect(() => {
-    // Clear state when mode or trace ID changes
-    setEvents([]);
-    setAnomalies({});
-    setError(null);
-
-    if (mode === 'historical') {
-      setIsConnected(false); // Not a live connection
-
-      if (traceId) {
-        const controller = new AbortController();
-        fetch(`/history/${traceId}`, {
-          signal: controller.signal
-        })
-          .then(res => {
-            if (res.status === 404) throw new Error(`Trace "${traceId}" not found — no spans recorded for it.`);
-            if (!res.ok) throw new Error(`History request failed (HTTP ${res.status}).`);
-            return res.json();
-          })
-          .then(data => {
-            setEvents(data.spans || []);
-            // FR-8 / Flow 5: /history now returns the worker-persisted anomaly
-            // flags alongside spans. Map them into the SAME shape the live WS
-            // path produces, so downstream node-state computation (invariant #5)
-            // is shared, not duplicated per mode.
-            const flags: Record<string, AnomalyEvent> = {};
-            for (const a of data.anomalies || []) {
-              if (a?.span_id) flags[a.span_id] = a as AnomalyEvent;
-            }
-            setAnomalies(flags);
-          })
-          .catch(err => {
-            if (err.name !== 'AbortError') {
-              console.error('Error fetching historical trace:', err);
-              setError(err.message || 'Failed to load historical trace.');
-            }
-          });
-
-        return () => controller.abort();
-      }
-      return;
-    }
-
-    // Live mode — with automatic reconnection (demo-readiness: a dropped WS
-    // must not silently freeze the dashboard; reconnect with backoff instead).
     let ws: WebSocket | null = null;
     let closedByCleanup = false;
     let retry = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let outageTimer: ReturnType<typeof setTimeout> | null = null;
     let lastEventId: string | null = null;
     let lastAnomalyId: string | null = null;
 
+    const clearOutageTimer = () => {
+      if (outageTimer) clearTimeout(outageTimer);
+      outageTimer = null;
+    };
+
     const connect = () => {
-      const resumeUrl = new URL(url, window.location.href);
+      const resumeUrl = new URL(websocketUrl(path));
       if (lastEventId) resumeUrl.searchParams.set('last_event_id', lastEventId);
       if (lastAnomalyId) resumeUrl.searchParams.set('last_anomaly_id', lastAnomalyId);
       ws = new WebSocket(resumeUrl.toString());
 
       ws.onopen = () => {
         retry = 0;
-        setIsConnected(true);
+        clearOutageTimer();
+        onStatus('connected', null);
       };
 
-      ws.onmessage = (event) => {
+      ws.onmessage = (message) => {
         try {
-          const payload = JSON.parse(event.data);
-
-          if (payload._agentscope_event_cursor) {
-            lastEventId = payload._agentscope_event_cursor;
-          }
-          if (payload._agentscope_anomaly_cursor) {
-            lastAnomalyId = payload._agentscope_anomaly_cursor;
-          }
-          if (payload._agentscope_stream_id && !payload._agentscope_event_cursor && !payload._agentscope_anomaly_cursor) {
-            if (payload._agentscope_stream === 'agentscope:anomalies') {
-              lastAnomalyId = payload._agentscope_stream_id;
-            } else if (payload._agentscope_stream === 'agentscope:events') {
-              lastEventId = payload._agentscope_stream_id;
+          const payload = JSON.parse(message.data) as SpanEvent | AnomalyEvent;
+          if (payload._spanquarry_event_cursor) lastEventId = payload._spanquarry_event_cursor;
+          if (payload._spanquarry_anomaly_cursor) lastAnomalyId = payload._spanquarry_anomaly_cursor;
+          if (payload._spanquarry_stream_id && !payload._spanquarry_event_cursor && !payload._spanquarry_anomaly_cursor) {
+            if (payload._spanquarry_stream === 'agentscope:anomalies') {
+              lastAnomalyId = payload._spanquarry_stream_id;
+            } else if (payload._spanquarry_stream === 'agentscope:events') {
+              lastEventId = payload._spanquarry_stream_id;
             }
           }
 
-          if (payload.is_anomaly) {
-            setAnomalies((prev) => ({ ...prev, [payload.span_id]: payload as AnomalyEvent }));
-            return;
+          if ('is_anomaly' in payload && payload.is_anomaly) {
+            onAnomaly(payload);
+          } else {
+            onSpan(payload as SpanEvent);
           }
-
-          const span = payload as SpanEvent;
-          setEvents((prev) => [...prev, span]);
-
-        } catch (err) {
-          console.error('Failed to parse WebSocket message:', err);
+        } catch (error) {
+          console.error('Failed to parse WebSocket message:', error);
         }
       };
 
       ws.onclose = () => {
-        setIsConnected(false);
-        if (!closedByCleanup) {
-          const delay = Math.min(1000 * 2 ** retry, 10000);
-          retry += 1;
-          reconnectTimer = setTimeout(connect, delay);
+        if (closedByCleanup) return;
+        onStatus('reconnecting', 'Live connection interrupted. Reconnecting…');
+        if (!outageTimer) {
+          outageTimer = setTimeout(() => {
+            outageTimer = null;
+            onStatus('offline', 'Live connection unavailable. Showing the latest replay.');
+            onReconnectExpired();
+          }, RECONNECT_WINDOW_MS);
         }
+        const delay = Math.min(1_000 * 2 ** retry, 5_000);
+        retry += 1;
+        reconnectTimer = setTimeout(connect, delay);
       };
 
       ws.onerror = () => {
-        // onclose follows onerror; reconnection is handled there
-        setIsConnected(false);
+        // onclose owns reconnection and the bounded fallback window.
       };
     };
 
+    onStatus('connecting', null);
     connect();
 
     return () => {
       closedByCleanup = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      clearOutageTimer();
       ws?.close();
     };
-  }, [url, mode, traceId]);
-
-  return { events, anomalies, isConnected, error };
+  }, [path, onSpan, onAnomaly, onStatus, onReconnectExpired]);
 }

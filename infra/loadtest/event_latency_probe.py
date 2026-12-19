@@ -7,7 +7,7 @@ being POSTed to /ingest (through Nginx) until that exact span arrives on a
 background Locust load generates realistic concurrent traffic.
 
 Usage:
-    AGENTSCOPE_API_KEY=test-key python event_latency_probe.py [--samples 200] [--concurrency 5]
+    SPANQUARRY_API_KEY=test-key python event_latency_probe.py [--samples 200] [--concurrency 5]
         [--duration-seconds 60]
 """
 
@@ -118,7 +118,7 @@ def percentile(values, q):
 
 
 async def main(samples: int, concurrency: int, duration_seconds: float, json_output: Path | None) -> None:
-    api_key = os.environ.get("AGENTSCOPE_API_KEY", "test-key")
+    api_key = os.environ.get("SPANQUARRY_API_KEY", "test-key")
     records: list[dict] = []
     errors: list[dict] = []
     pending: dict[str, asyncio.Future] = {}

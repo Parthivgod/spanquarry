@@ -15,13 +15,15 @@
  */
 
 import { useEffect } from 'react';
-import { type SpanEvent, type AnomalyEvent } from '../hooks/useEventSource';
+import { type SpanEvent } from '../hooks/useEventSource';
+import type { PresentedAlert } from '../alertPresentation';
 import AnomalyPanel from './AnomalyPanel';
+import PayloadView from './PayloadView';
 import './InspectPanel.css';
 
 interface InspectPanelProps {
   span: SpanEvent | null;
-  anomaly?: AnomalyEvent | null;
+  alerts: PresentedAlert[];
   /** Full event list — AnomalyPanel reconstructs call patterns from it.
    *  Same array in live and historical modes (invariant #5). */
   events: SpanEvent[];
@@ -46,16 +48,14 @@ function computeDuration(start: string, end: string | null): number | null {
   return new Date(end).getTime() - new Date(start).getTime();
 }
 
-/** Pretty-print JSON, truncating very long values */
-function formatJSON(value: unknown): string {
-  if (value == null) return '—';
-  try {
-    const str = JSON.stringify(value, null, 2);
-    if (str.length > 2000) return str.slice(0, 2000) + '\n… (truncated)';
-    return str;
-  } catch {
-    return String(value);
-  }
+/** Long ids (UUIDs, trace ids) shortened for display; full value on hover. */
+function IdValue({ value }: { value: string }) {
+  const short = value.length > 22 ? `${value.slice(0, 10)}…${value.slice(-6)}` : value;
+  return (
+    <span className="inspect-panel__field-value inspect-panel__field-value--mono" title={value}>
+      {short}
+    </span>
+  );
 }
 
 const SPAN_TYPE_LABELS: Record<string, string> = {
@@ -65,7 +65,7 @@ const SPAN_TYPE_LABELS: Record<string, string> = {
   state_update: 'State Update',
 };
 
-export default function InspectPanel({ span, anomaly, events, onClose }: InspectPanelProps) {
+export default function InspectPanel({ span, alerts, events, onClose }: InspectPanelProps) {
   // Escape closes the panel (keyboard parity with the Close button — Week 10 a11y)
   useEffect(() => {
     if (!span) return;
@@ -111,7 +111,7 @@ export default function InspectPanel({ span, anomaly, events, onClose }: Inspect
             <span className={`inspect-panel__badge inspect-panel__badge--${span.span_type}`}>
               {SPAN_TYPE_LABELS[span.span_type] ?? span.span_type}
             </span>
-            {anomaly ? (
+            {alerts.length > 0 ? (
               <span className="inspect-panel__status inspect-panel__status--anomalous">
                 ● Anomaly Detected
               </span>
@@ -136,7 +136,11 @@ export default function InspectPanel({ span, anomaly, events, onClose }: Inspect
           {/* Anomaly detail — plain-language description + per-rule
               evidence (Flow 4 Step 4). Replaces the raw-details JSON
               dump from the pre-redesign panel. */}
-          {anomaly && <AnomalyPanel anomaly={anomaly} events={events} />}
+          {alerts.map((alert) => <AnomalyPanel key={alert.id} alert={alert} events={events} />)}
+
+          {/* Input / Output first: the payload is what a demo audience looks at */}
+          <PayloadView key={`in-${span.span_id}`} title="Input" value={span.input} />
+          <PayloadView key={`out-${span.span_id}`} title="Output" value={span.output} />
 
           {/* Timing section */}
           <section className="inspect-panel__section">
@@ -179,22 +183,16 @@ export default function InspectPanel({ span, anomaly, events, onClose }: Inspect
               </div>
               <div className="inspect-panel__field">
                 <span className="inspect-panel__field-label">Span ID</span>
-                <span className="inspect-panel__field-value inspect-panel__field-value--mono">
-                  {span.span_id}
-                </span>
+                <IdValue value={span.span_id} />
               </div>
               <div className="inspect-panel__field">
                 <span className="inspect-panel__field-label">Trace ID</span>
-                <span className="inspect-panel__field-value inspect-panel__field-value--mono">
-                  {span.trace_id}
-                </span>
+                <IdValue value={span.trace_id} />
               </div>
               {span.parent_span_id && (
                 <div className="inspect-panel__field">
                   <span className="inspect-panel__field-label">Parent Span</span>
-                  <span className="inspect-panel__field-value inspect-panel__field-value--mono">
-                    {span.parent_span_id}
-                  </span>
+                  <IdValue value={span.parent_span_id} />
                 </div>
               )}
             </div>
@@ -240,17 +238,6 @@ export default function InspectPanel({ span, anomaly, events, onClose }: Inspect
             </section>
           )}
 
-          {/* Input */}
-          <section className="inspect-panel__section">
-            <h3 className="inspect-panel__section-title">Input</h3>
-            <pre className="inspect-panel__code">{formatJSON(span.input)}</pre>
-          </section>
-
-          {/* Output */}
-          <section className="inspect-panel__section">
-            <h3 className="inspect-panel__section-title">Output</h3>
-            <pre className="inspect-panel__code">{formatJSON(span.output)}</pre>
-          </section>
         </div>
       </div>
     </div>

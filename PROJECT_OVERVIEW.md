@@ -1,12 +1,12 @@
-# AgentScope — Complete Project Overview
+# SpanQuarry — Complete Project Overview
 
 ## 1. Purpose and research contribution
 
-AgentScope is a local-first, self-hosted observability and deterministic anomaly-detection system for Python multi-agent applications. It captures an agent run as ordered spans, renders the evolving delegation/execution graph, evaluates six failure signatures, and replays persisted traces through the same dashboard path.
+SpanQuarry is a local-first, self-hosted observability and deterministic anomaly-detection system for Python multi-agent applications. It captures an agent run as ordered spans, renders the evolving delegation/execution graph, evaluates six failure signatures, and replays persisted traces through the same dashboard path.
 
 Its bounded novelty claim is the integrated framework-free path: execution-scoped owner and delegation context crosses `@trace` decorator and supported runtime LLM-client-patch boundaries; the resulting hierarchy is available to a live detector/graph pipeline; and failure-loop equality remains useful under opt-in client-side redaction through a process-local HMAC fingerprint. Tracing, graphs, self-hosting, redaction, and anomaly rules are not claimed as individually novel.
 
-AgentScope detects and explains. It never terminates, retries, blocks, or otherwise remediates the monitored application.
+SpanQuarry detects and explains. It never terminates, retries, blocks, or otherwise remediates the monitored application.
 
 ## 2. Technology stack
 
@@ -27,7 +27,7 @@ Versions above are the current declared direct versions or minimums. Container i
 
 ```mermaid
 flowchart LR
-    A[Monitored Python multi-agent app] -->|LangGraph callback| S[AgentScope SDK]
+    A[Monitored Python multi-agent app] -->|LangGraph callback| S[SpanQuarry SDK]
     A -->|trace decorator and LLM patches| S
     S -->|fail-silent async HTTP spans| N[Nginx HTTP/TLS]
     N --> B[FastAPI backend: 4 Uvicorn processes]
@@ -44,8 +44,8 @@ The SDK is deliberately outside the service stack because it runs inside the obs
 
 There are two schema-identical integration flows:
 
-1. `LangGraphAdapter` attaches as a callback and converts graph/node lifecycle events into AgentScope spans without rewriting node business logic.
-2. Framework-free applications declare agent/tool boundaries with `@agentscope.trace` and optionally patch supported OpenAI or Anthropic clients. Python `contextvars` propagate trace ID, active parent span, current owner, ordered delegation chain, and hop number into nested patched calls, including asynchronous concurrent chains.
+1. `LangGraphAdapter` attaches as a callback and converts graph/node lifecycle events into SpanQuarry spans without rewriting node business logic.
+2. Framework-free applications declare agent/tool boundaries with `@spanquarry.trace` and optionally patch supported OpenAI or Anthropic clients. Python `contextvars` propagate trace ID, active parent span, current owner, ordered delegation chain, and hop number into nested patched calls, including asynchronous concurrent chains.
 
 ```mermaid
 sequenceDiagram
@@ -62,7 +62,7 @@ sequenceDiagram
     App->>Ctx: restore context on success, error, or cancellation
 ```
 
-The canonical `Span` includes trace/span/parent identity, one of four span types, name, input/output, times, status/exception, token usage, agent ID, delegation chain, hop number, and an optional progress fingerprint. The schema lives only in `sdk/agentscope/schema.py`.
+The canonical `Span` includes trace/span/parent identity, one of four span types, name, input/output, times, status/exception, token usage, agent ID, delegation chain, hop number, and an optional progress fingerprint. The schema lives only in `sdk/spanquarry/schema.py`.
 
 ## 5. Persistence, ordering, and reconnect behavior
 
@@ -96,14 +96,14 @@ Backend Redis clients use a one-second health check and five bounded exponential
 | Failure Loops | At least four repeated progress signatures within 60 s per `(trace_id, agent_id)`, deduplicated by lifecycle `span_id` |
 | Timeouts | Span duration above 30 s |
 | Token Spikes | More than 8,000 tokens in one call or 20,000 cumulative tokens/minute |
-| Message Storms | At least 20 events within 5 s |
+| Message Storms | More than 20 trace-level span events within 5 s; first possible flag at event 21; lifecycle updates count once per span ID (not a sustained per-second rate) |
 | Delegation Cycles | Repeated agent in the ordered delegation chain |
 
 These thresholds are production parameters validated against the frozen synthetic corpus. Perfect scores on that corpus do not imply perfect field accuracy.
 
 ## 7. Privacy and security model
 
-Redaction is opt-in and runs inside the monitored process before serialization. Raw `input` and `output` become `[REDACTED]`. Immediately beforehand, the SDK computes a truncated HMAC-SHA256 progress fingerprint with a process-local key. Failure Loops compares the fingerprint, retaining same-versus-changed evidence without transmitting the raw value or key. Equality within a process is intentionally leaked to the detector; fingerprints are not stable across restarts.
+Redaction is opt-in and runs inside the monitored process before serialization. Raw `input` and `output` become `[REDACTED]`. Immediately beforehand, the SDK computes a truncated HMAC-SHA256 progress fingerprint with a process-local key. Failure Loops compares the fingerprint, retaining same-versus-changed evidence without transmitting the raw value or key. Versioned current/previous fingerprints preserve equality across one rotation with 60-second grace; lifecycle/retry snapshots are frozen before enqueue. Equality within a process is intentionally leaked to the detector; fingerprints are not stable across restarts.
 
 Nginx exposes HTTP and local self-signed TLS endpoints, while ingestion requires a configured API key. The current evidence covers key rejection, local TLS, and selected wire-level redaction boundaries. It is not a formal security/privacy proof or an independent penetration test.
 
@@ -156,15 +156,15 @@ Protocol: three fresh processes/storage stacks per product; 30 measured pairs pe
 
 | Product | CPU-trivial overhead | Delta | 100 ms/node overhead | Delta |
 |---|---:|---:|---:|---:|
-| AgentScope | 68.92% (39.16–98.69) | 2.230 ms | 4.81% (1.28–8.33) | 10.155 ms |
+| SpanQuarry | 68.92% (39.16–98.69) | 2.230 ms | 4.81% (1.28–8.33) | 10.155 ms |
 | Langfuse | 235.36% (107.58–363.13) | 5.631 ms | 5.24% (0.54–9.93) | 10.848 ms |
 | Phoenix | 647.78% (-283.51–1579.07) | 15.545 ms | 6.56% (4.33–8.79) | 13.551 ms |
 
-CPU-trivial percentages divide by millisecond baselines and are unstable. The more interpretable 100 ms/node intervals overlap substantially, so the data does not establish a reliable product ranking or an unconditional AgentScope <5% result.
+CPU-trivial percentages divide by millisecond baselines and are unstable. The more interpretable 100 ms/node intervals overlap substantially, so the data does not establish a reliable product ranking or an unconditional SpanQuarry <5% result.
 
 | Product | Process CPU | Peak process RSS | Host network | Post-flush visibility | Native query p95 |
 |---|---:|---:|---:|---:|---:|
-| AgentScope | 27.15 s | 97.3 MB | 0.152 MB | 280.50 ms | 57.73 ms |
+| SpanQuarry | 27.15 s | 97.3 MB | 0.152 MB | 280.50 ms | 57.73 ms |
 | Langfuse | 18.36 s | 124.1 MB | 0.157 MB | 648.00 ms | 176.43 ms |
 | Phoenix | 18.79 s | 109.4 MB | 0.293 MB | 739.12 ms | 49.36 ms |
 
@@ -181,7 +181,7 @@ Process resource measurements exclude product servers, network counters are host
 | Backend termination | Host application succeeded in 30/30 bounded workloads |
 | Slow WebSocket | Ingest baseline 50/53 ms p50/p95 versus 52/55 ms stalled |
 
-The results are bounded to their fault protocols and retained Redis state. They do not prove survival of permanent storage loss or expired cursors.
+The results are bounded to their fault protocols and retained Redis state. They do not prove survival of permanent storage loss or expired cursors. The shipped SDK sender also uses an unbounded in-process queue; the sustained 2026-09-07 outage experiment measures its memory growth and evaluates a bounded design only as an unshipped proposal.
 
 ## 11. Evidence map and reproducibility
 
@@ -202,6 +202,7 @@ Each quantitative directory contains raw samples or trial records, an aggregate 
 - Define and test reconnect behavior when stream cursors have been trimmed or become invalid.
 - Repeat comparisons with product server containers included in resource isolation and with more independent process/host repetitions.
 - Validate detectors on representative external workloads and field prevalence rather than only a balanced synthetic corpus.
+- Replace the unbounded sender queue with a reviewed bounded design and visible loss counter before claiming host-memory safety during sustained outages.
 - Add cloud evidence only if a reference deployment is actually executed and archived.
 - Complete bibliography metadata/access-date review and a documentation-derived qualitative feature matrix.
 

@@ -5,10 +5,10 @@ A supervisor/router LangGraph: the router classifies each ticket with a real
 LLM call and routes to a specialist; each specialist makes a real LLM call
 plus a local tool lookup; a composer drafts the final reply with a real LLM
 call. The LangGraphAdapter is attached purely via config callbacks — nothing
-in this file knows about AgentScope (the only import is in main.py where the
+in this file knows about SpanQuarry (the only import is in main.py where the
 adapter is attached).
 
-Demo-application guardrails (this file's own responsible design; AgentScope
+Demo-application guardrails (this file's own responsible design; SpanQuarry
 itself only observes):
   - Hard per-run LLM call ceiling (MAX_LLM_CALLS) to bound API spend if a
     bug ever causes a runaway loop.
@@ -45,7 +45,7 @@ class CallBudgetExceeded(RuntimeError):
 
 
 class CallBudget:
-    """Per-run LLM call ceiling (demo-app safety net, not AgentScope enforcement)."""
+    """Per-run LLM call ceiling (demo-app safety net, not SpanQuarry enforcement)."""
 
     def __init__(self, limit: int = MAX_LLM_CALLS):
         self.limit = limit
@@ -190,7 +190,7 @@ async def _reroute(state, config, from_agent: str, to_agent: str, reply: str, de
     """Hand off to the other specialist as a NESTED runnable so the parent/child
     delegation structure is real. Each specialist genuinely believes the other
     team owns the ticket, so they ping-pong — the app caps the hand-off depth
-    (plus the 15-call LLM budget); AgentScope flags the revisit the moment the
+    (plus the 15-call LLM budget); SpanQuarry flags the revisit the moment the
     first agent appears twice in one delegation chain."""
     if depth >= MAX_HANDOFF_DEPTH:
         return {"specialist_notes": state.get("specialist_notes", []) + [f"[{from_agent}] {reply}"]}

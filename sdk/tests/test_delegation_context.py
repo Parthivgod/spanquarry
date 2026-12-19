@@ -4,11 +4,11 @@ from unittest.mock import MagicMock
 import pytest
 from openai.resources.chat.completions import Completions
 
-from agentscope.context import get_execution_context
-from agentscope.patch import patch
-from agentscope.schema import Span
-from agentscope.sender import sender
-from agentscope.trace import trace
+from spanquarry.context import get_execution_context
+from spanquarry.patch import patch
+from spanquarry.schema import Span
+from spanquarry.sender import sender
+from spanquarry.trace import trace
 
 
 def _completed(spans, name):

@@ -14,11 +14,11 @@ from scipy import stats
 from common import artifact_index, distribution, write_json
 
 
-ARMS = ("agentscope", "langfuse", "phoenix")
-LABELS = {"agentscope": "AgentScope", "langfuse": "Langfuse", "phoenix": "Phoenix"}
+ARMS = ("spanquarry", "langfuse", "phoenix")
+LABELS = {"spanquarry": "SpanQuarry", "langfuse": "Langfuse", "phoenix": "Phoenix"}
 WORKLOADS = ("cpu_trivial", "llm_bound_100ms_per_node")
 WORKLOAD_LABELS = {"cpu_trivial": "CPU-trivial", "llm_bound_100ms_per_node": "100 ms/node"}
-COLORS = {"agentscope": "#2563eb", "langfuse": "#f59e0b", "phoenix": "#10b981"}
+COLORS = {"spanquarry": "#2563eb", "langfuse": "#f59e0b", "phoenix": "#10b981"}
 
 
 def t_summary(values: list[float]) -> dict:
@@ -39,6 +39,9 @@ def comparison_rows(directory: Path) -> list[dict]:
     for arm in ARMS:
         for repetition in range(1, 4):
             path = directory / f"comparison_{arm}_r{repetition}.json"
+            # Historical evidence keeps its original filenames and hashes.
+            if arm == "spanquarry" and not path.exists():
+                path = directory / f"comparison_agentscope_r{repetition}.json"
             payload = json.loads(path.read_text(encoding="utf-8"))
             if payload["verified_ingestion"]["delta"] < payload["verified_ingestion"]["expected_delta"]:
                 raise RuntimeError(f"Incomplete ingestion in {path}")

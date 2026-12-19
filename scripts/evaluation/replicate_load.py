@@ -44,7 +44,7 @@ def wait_ready(timeout_s: float = 90.0) -> None:
         except Exception as exc:  # readiness diagnostics are retained on failure
             last_error = str(exc)
             time.sleep(1.0)
-    raise RuntimeError(f"AgentScope did not become ready: {last_error}")
+    raise RuntimeError(f"SpanQuarry did not become ready: {last_error}")
 
 
 def parse_quantity(value: str) -> float:
@@ -132,11 +132,11 @@ def main() -> int:
     parser.add_argument("--output-directory", type=Path, required=True)
     args = parser.parse_args()
     args.output_directory.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, AGENTSCOPE_API_KEY="test-key", EVALUATION_ENVIRONMENT="local-docker-clean-volume")
+    env = dict(os.environ, SPANQUARRY_API_KEY="test-key", EVALUATION_ENVIRONMENT="local-docker-clean-volume")
     summaries = []
 
     for repetition in range(1, args.repetitions + 1):
-        project = f"agentscope-load-r{repetition}"
+        project = f"spanquarry-load-r{repetition}"
         prefix = args.output_directory / f"load_r{repetition}"
         compose(project, "down", "--volumes", "--remove-orphans", check=False)
         try:

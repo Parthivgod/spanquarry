@@ -1,4 +1,4 @@
-name: AgentScope CI
+name: SpanQuarry CI
 
 on:
   push:
@@ -49,6 +49,11 @@ jobs:
     - name: Run Worker Tests
       run: python -m pytest worker/tests -q
 
+    - name: Revalidate anomaly corpus and observed worker corrections
+      run: |
+        python scripts/evaluation/anomaly_validation.py --output /tmp/anomaly-validation.json
+        python scripts/evaluation/verify_worker_corrections.py --corpus-result /tmp/anomaly-validation.json --output /tmp/worker-corrections.json
+
     - name: Run Demo Regression Tests
       run: |
         python -m pytest examples/custom_demo_agent/test_demo_e2e.py -q
@@ -69,7 +74,7 @@ jobs:
           --health-retries 20
     env:
       REDIS_URL: redis://127.0.0.1:6379/14
-      AGENTSCOPE_API_KEY: smoke-test-key
+      SPANQUARRY_API_KEY: smoke-test-key
     steps:
     - uses: actions/checkout@v5
     

@@ -1,0 +1,101 @@
+[
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-router", "parent_span_id": null,
+      "span_type": "delegation", "name": "route_support_ticket",
+      "input": { "ticket": "Customer cannot access a recent invoice and reports intermittent login failures." }, "output": null,
+      "start_time": "2026-09-10T14:12:00.000Z", "end_time": null,
+      "status": { "status": "success", "exception_details": null }, "token_usage": null,
+      "agent_id": "router-agent", "delegation_chain": [], "hop_number": 0, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-router", "parent_span_id": null,
+      "span_type": "delegation", "name": "route_support_ticket",
+      "input": { "ticket": "Customer cannot access a recent invoice and reports intermittent login failures." },
+      "output": { "route": ["billing-agent", "technical-agent"] },
+      "start_time": "2026-09-10T14:12:00.000Z", "end_time": "2026-09-10T14:12:00.640Z",
+      "status": { "status": "success", "exception_details": null }, "token_usage": null,
+      "agent_id": "router-agent", "delegation_chain": [], "hop_number": 0, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-billing", "parent_span_id": "sim-router",
+      "span_type": "tool_call", "name": "lookup_invoice", "input": { "account_ref": "[REDACTED]" }, "output": null,
+      "start_time": "2026-09-10T14:12:00.800Z", "end_time": null,
+      "status": { "status": "success", "exception_details": null }, "token_usage": null,
+      "agent_id": "billing-agent", "delegation_chain": ["router-agent", "billing-agent"], "hop_number": 1, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-billing", "parent_span_id": "sim-router",
+      "span_type": "tool_call", "name": "lookup_invoice", "input": { "account_ref": "[REDACTED]" },
+      "output": { "invoice_status": "available" },
+      "start_time": "2026-09-10T14:12:00.800Z", "end_time": "2026-09-10T14:12:01.520Z",
+      "status": { "status": "success", "exception_details": null }, "token_usage": null,
+      "agent_id": "billing-agent", "delegation_chain": ["router-agent", "billing-agent"], "hop_number": 1, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-technical", "parent_span_id": "sim-router",
+      "span_type": "tool_call", "name": "check_auth_health", "input": { "region": "ap-south-1" }, "output": null,
+      "start_time": "2026-09-10T14:12:00.960Z", "end_time": null,
+      "status": { "status": "success", "exception_details": null }, "token_usage": null,
+      "agent_id": "technical-agent", "delegation_chain": ["router-agent", "technical-agent"], "hop_number": 1, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-technical", "parent_span_id": "sim-router",
+      "span_type": "tool_call", "name": "check_auth_health", "input": { "region": "ap-south-1" },
+      "output": { "auth_service": "healthy", "retry_advised": true },
+      "start_time": "2026-09-10T14:12:00.960Z", "end_time": "2026-09-10T14:12:02.080Z",
+      "status": { "status": "success", "exception_details": null }, "token_usage": null,
+      "agent_id": "technical-agent", "delegation_chain": ["router-agent", "technical-agent"], "hop_number": 1, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-composer", "parent_span_id": "sim-router",
+      "span_type": "llm_call", "name": "compose_support_response",
+      "input": { "findings": ["invoice available", "authentication service healthy"] }, "output": null,
+      "start_time": "2026-09-10T14:12:02.240Z", "end_time": null,
+      "status": { "status": "success", "exception_details": null },
+      "token_usage": { "prompt_tokens": 8840, "completion_tokens": 410, "total_tokens": 9250 },
+      "agent_id": "composer-agent", "delegation_chain": ["router-agent", "composer-agent"], "hop_number": 1, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "span",
+    "payload": {
+      "trace_id": "simulated-support-triage", "span_id": "sim-composer", "parent_span_id": "sim-router",
+      "span_type": "llm_call", "name": "compose_support_response",
+      "input": { "findings": ["invoice available", "authentication service healthy"] },
+      "output": { "response": "Invoice access restored; retry the login flow once." },
+      "start_time": "2026-09-10T14:12:02.240Z", "end_time": "2026-09-10T14:12:03.180Z",
+      "status": { "status": "success", "exception_details": null },
+      "token_usage": { "prompt_tokens": 8840, "completion_tokens": 410, "total_tokens": 9250 },
+      "agent_id": "composer-agent", "delegation_chain": ["router-agent", "composer-agent"], "hop_number": 1, "progress_fingerprint": null
+    }
+  },
+  {
+    "kind": "anomaly",
+    "payload": {
+      "rule": "token_spikes", "span_id": "sim-composer", "trace_id": "simulated-support-triage",
+      "agent_id": "composer-agent",
+      "details": { "reason": "Single call token usage (9250) exceeded threshold (8000)", "tokens": 9250, "threshold": 8000 },
+      "is_anomaly": true
+    }
+  }
+]

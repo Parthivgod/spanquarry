@@ -3,11 +3,11 @@ from datetime import datetime, timezone
 import uuid
 from unittest.mock import MagicMock
 from langchain_core.tracers.schemas import Run
-from agentscope.adapters.langgraph import LangGraphAdapter
-from agentscope.trace import trace
-from agentscope.patch import patch
-from agentscope.sender import sender
-from agentscope.schema import Span, TokenUsage
+from spanquarry.adapters.langgraph import LangGraphAdapter
+from spanquarry.trace import trace
+from spanquarry.patch import patch
+from spanquarry.sender import sender
+from spanquarry.schema import Span, TokenUsage
 
 @pytest.fixture(autouse=True)
 def clear_sender_queue():
@@ -56,6 +56,7 @@ async def test_identical_schema_decorator_and_adapter():
     assert adapter_span.delegation_chain == []
     assert adapter_span.hop_number == 0
     assert adapter_span.progress_fingerprint is None
+    assert adapter_span.tool_status == decorator_span.tool_status is None
 
 @pytest.mark.asyncio
 async def test_identical_schema_llm_calls_adapter_and_patch():
@@ -91,8 +92,8 @@ async def test_identical_schema_llm_calls_adapter_and_patch():
             return mock_openai_response
         m.setattr("openai.resources.chat.completions.Completions.create", dummy_openai_create)
         
-        if hasattr(Completions.create, "_agentscope_patched"):
-            delattr(Completions.create, "_agentscope_patched")
+        if hasattr(Completions.create, "_spanquarry_patched"):
+            delattr(Completions.create, "_spanquarry_patched")
             
         patch(target_module="openai", agent_id="test-agent", trace_id="trace-llm")
         completions_inst = Completions(client=mock_openai_client)

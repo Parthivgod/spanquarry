@@ -1,25 +1,38 @@
-from typing import Optional, Dict, Any
-from agentscope.schema import Span
-from datetime import datetime
-import json
+from __future__ import annotations
+
 import hashlib
+import json
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+from spanquarry.schema import Span
+
+
+HistoryRecord = tuple[
+    datetime,
+    str,
+    frozenset[tuple[str, str]],
+    Optional[str],
+]
+
 
 class FailureLoopRule:
+    """Producer-time window, processed in Redis arrival order (not event-time sorted).
+
+    Pruning uses span.start_time, not worker arrival time. Late/out-of-order events
+    may retain future-dated entries or prune history; no lower-age bound/watermark
+    is applied. This preserves existing timestamp semantics, not event-time recovery.
+    """
     name = "failure_loops"
+    version = "1"
 
     def __init__(self, thresholds: Dict[str, Any]):
-        # Frozen baseline validated on the synthetic corpus; field tuning remains pending.
+        # Frozen synthetic baseline; field calibration remains pending.
         self.count_threshold = thresholds.get("count", 4)
         self.window_seconds = thresholds.get("window_seconds", 60)
-        # A loop is meaningful only within one execution. Keying by agent_id
-        # alone merged unrelated traces during concurrent load. The inner map
-        # deduplicates active/completed lifecycle versions of the same call.
-        # (trace_id, agent_id) -> span_id -> (timestamp, signature)
-        self.history: Dict[tuple[str, str], Dict[str, tuple[datetime, str]]] = {}
+        self.history: Dict[tuple[str, str], Dict[str, HistoryRecord]] = {}
 
-    def _get_signature(self, span: Span) -> str:
-        # Under client-side redaction, compare the keyed pre-redaction
-        # fingerprint rather than the identical literal "[REDACTED]" value.
+    def _legacy_signature(self, span: Span) -> str:
         if span.progress_fingerprint:
             comparison_value = f"hmac:{span.progress_fingerprint}"
         else:
@@ -28,41 +41,93 @@ class FailureLoopRule:
             except TypeError:
                 comparison_value = str(span.input)
         sig_raw = f"{span.name}:{comparison_value}"
-        return hashlib.sha256(sig_raw.encode('utf-8')).hexdigest()
+        return hashlib.sha256(sig_raw.encode("utf-8")).hexdigest()
+
+    def _record(self, span: Span) -> HistoryRecord:
+        if span.progress_fingerprints is not None:
+            pairs = frozenset(
+                (str(item.key_version), item.digest)
+                for item in span.progress_fingerprints
+            )
+            return (span.start_time, span.name, pairs, None)
+        return (span.start_time, span.name, frozenset(), self._legacy_signature(span))
 
     def evaluate(self, span: Span) -> Optional[Dict[str, Any]]:
-        # We only care about tool calls or llm calls for loops
         if span.span_type not in ("llm_call", "tool_call"):
             return None
 
         scope = (span.trace_id, span.agent_id)
         now = span.start_time
-        sig = self._get_signature(span)
-
         calls = self.history.setdefault(scope, {})
-
-        # Prune old calls outside the window before considering this event.
         self.history[scope] = calls = {
-            span_id: (timestamp, signature)
-            for span_id, (timestamp, signature) in calls.items()
-            if (now - timestamp).total_seconds() <= self.window_seconds
+            span_id: record
+            for span_id, record in calls.items()
+            if (now - record[0]).total_seconds() <= self.window_seconds
         }
 
-        previous = calls.get(span.span_id)
-        calls[span.span_id] = (now, sig)
-        if previous == (now, sig):
-            # The SDK emits active and completed versions with the same span
-            # identity/start time. A lifecycle update is not another call and
-            # must not emit the same loop finding twice.
+        # Keep the first comparison snapshot for a logical call. Lifecycle
+        # updates and transport replays neither replace nor recount it.
+        if span.span_id in calls:
             return None
 
-        # Count occurrences of the current signature
-        sig_count = sum(1 for _timestamp, signature in calls.values() if signature == sig)
+        current = self._record(span)
+        calls[span.span_id] = current
+        _timestamp, operation_name, fingerprint_set, legacy_signature = current
 
+        if fingerprint_set:
+            ordered_pairs = [
+                (str(item.key_version), item.digest)
+                for item in (span.progress_fingerprints or [])
+            ]
+            best_pair: Optional[tuple[str, str]] = None
+            best_count = 0
+            for pair in ordered_pairs:
+                count = sum(
+                    1
+                    for _ts, prior_name, prior_pairs, _legacy in calls.values()
+                    if prior_name == operation_name and pair in prior_pairs
+                )
+                if count > best_count:
+                    best_pair = pair
+                    best_count = count
+            if best_pair is not None and best_count >= self.count_threshold:
+                key_version, digest = best_pair
+                return {
+                    "reason": (
+                        f"Identical call signature seen {best_count} times "
+                        f"within {self.window_seconds}s"
+                    ),
+                    "key_version": key_version,
+                    "digest": digest,
+                    "count": best_count,
+                    "contributing_span_ids": [
+                        sid for sid, (_ts, prior_name, prior_pairs, _legacy) in calls.items()
+                        if prior_name == operation_name and best_pair in prior_pairs
+                    ],
+                }
+            return None
+
+        if legacy_signature is None:
+            # An explicit empty versioned list means unavailable evidence and
+            # must not fall back to the shared redaction literal.
+            return None
+
+        sig_count = sum(
+            1
+            for _ts, prior_name, _pairs, prior_legacy in calls.values()
+            if prior_name == operation_name and prior_legacy == legacy_signature
+        )
         if sig_count >= self.count_threshold:
             return {
-                "reason": f"Identical call signature seen {sig_count} times within {self.window_seconds}s",
-                "signature": sig
+                "reason": (
+                    f"Identical call signature seen {sig_count} times "
+                    f"within {self.window_seconds}s"
+                ),
+                "signature": legacy_signature,
+                "count": sig_count,
+                "contributing_span_ids": [
+                    sid for sid, (_ts, prior_name, _pairs, prior_legacy) in calls.items()
+                    if prior_name == operation_name and prior_legacy == legacy_signature
+                ],
             }
-
         return None

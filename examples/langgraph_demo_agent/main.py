@@ -7,7 +7,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("langgraph_demo_agent")
 
 async def main():
-    logger.info("--- Starting AgentScope LangGraph Demo Agent ---")
+    logger.info("--- Starting SpanQuarry LangGraph Demo Agent ---")
     
     logger.info("Running Linear Graph Flow...")
     linear_result = await run_linear_agent(

@@ -1,15 +1,16 @@
 """
 Entry point for the support-triage demo.
 
-Runs tickets through the multi-agent graph with the AgentScope LangGraph
+Runs tickets through the multi-agent graph with the SpanQuarry LangGraph
 adapter attached — this file is the ONLY place observability is wired in,
 and it is pure attachment: config callbacks, zero changes to agent logic.
 
 Usage:
-    export AGENTSCOPE_API_KEY=test-key
-    export AGENTSCOPE_INGEST_URL=http://localhost:8000/ingest   # or via Nginx: http://localhost/ingest
-    export OPENAI_API_KEY=sk-...                                 # REQUIRED — real LLM calls
+    $env:SPANQUARRY_API_KEY = "test-key"  # Match the running backend's key.
+    $env:SPANQUARRY_INGEST_URL = "http://localhost:8000/ingest"
+    # Set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION for Bedrock.
 
+    python main.py --check-ingest        # No AWS credentials/model calls needed.
     python main.py happy                 # all happy-path tickets
     python main.py poison                # all four poison tickets
     python main.py HAPPY-BILLING-001 DELEGATION-CYCLE-001 ...   # specific tickets
@@ -23,9 +24,9 @@ import os
 import sys
 import uuid
 
-from agentscope import LangGraphAdapter
+from spanquarry import LangGraphAdapter
 
-from agent import build_graph, budget, CallBudgetExceeded, make_initial_state
+from ingest_preflight import check_ingest, IngestConfigurationError
 from tickets import TICKETS, HAPPY_PATH, POISON
 
 # Per-run-name agent identity for spans. Distinct ids per agent make the
@@ -69,6 +70,8 @@ def check_env():
 
 
 async def run_ticket(graph, ticket_id: str) -> None:
+    from agent import budget, CallBudgetExceeded, make_initial_state
+
     budget.used = 0  # per-ticket ceiling
     trace_id = f"triage-{ticket_id.lower()}"
     adapter = LangGraphAdapter(
@@ -87,11 +90,15 @@ async def run_ticket(graph, ticket_id: str) -> None:
 
 async def main():
     logging.basicConfig(level=logging.WARNING)
-    check_env()
     parser = argparse.ArgumentParser()
-    parser.add_argument("tickets", nargs="+",
+    parser.add_argument("--check-ingest", action="store_true",
+                        help="check ingestion authentication without model calls")
+    parser.add_argument("tickets", nargs="*",
                         help="ticket ids, or groups: happy | poison | all")
     args = parser.parse_args()
+
+    if not args.tickets and not args.check_ingest:
+        parser.error("provide ticket ids or --check-ingest")
 
     ids: list[str] = []
     for t in args.tickets:
@@ -106,6 +113,20 @@ async def main():
         else:
             print(f"Unknown ticket '{t}'. Available: {', '.join(TICKETS)}", file=sys.stderr)
             sys.exit(2)
+
+    try:
+        await check_ingest()
+    except IngestConfigurationError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(2)
+    print("SpanQuarry ingestion authentication checked (no span written).")
+    if args.check_ingest:
+        return
+
+    check_env()
+    # Importing agent constructs the Bedrock client, so defer it until after
+    # startup checks. --check-ingest never constructs a billable model client.
+    from agent import build_graph
 
     graph = build_graph()
     for ticket_id in ids:

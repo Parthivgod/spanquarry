@@ -160,7 +160,7 @@ async def reconnect_gap(client, ingest_url, base_url, ws_url, api_key):
         await post_many(client, ingest_url, api_key, [make_span(trace_id, sid, False) for sid in span_ids])
         live = await receive_trace(first_ws, trace_id, len(span_ids), timeout=10.0)
 
-    last_event_id = live[-1].get("_agentscope_stream_id")
+    last_event_id = live[-1].get("_spanquarry_stream_id")
     if not last_event_id:
         raise RuntimeError("WebSocket event did not include a resumable stream cursor")
 
@@ -193,7 +193,7 @@ async def main() -> int:
     parser.add_argument("--ws-url", default=os.environ.get("CONVERGENCE_WS_URL", "ws://localhost/ws"))
     args = parser.parse_args()
     ingest_url = f"{args.base_url.rstrip('/')}/ingest"
-    api_key = os.environ.get("AGENTSCOPE_API_KEY", "test-key")
+    api_key = os.environ.get("SPANQUARRY_API_KEY", "test-key")
     connected = []
     async with httpx.AsyncClient(timeout=20.0) as client:
         async with websockets.connect(args.ws_url, max_queue=16384) as ws:

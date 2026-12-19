@@ -2,8 +2,8 @@ import pytest
 import asyncio
 import httpx
 from datetime import datetime, timezone
-from agentscope.sender import AsyncEventSender
-from agentscope.schema import Span
+from spanquarry.sender import AsyncEventSender
+from spanquarry.schema import Span
 
 @pytest.fixture
 def test_sender():
@@ -116,7 +116,7 @@ async def test_retry_eventually_succeeds(monkeypatch, test_sender):
 
 @pytest.mark.asyncio
 async def test_sender_handles_malformed_token_usage_span(monkeypatch, test_sender):
-    from agentscope.schema import TokenUsage
+    from spanquarry.schema import TokenUsage
 
     posted_payload = None
 

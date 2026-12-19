@@ -15,8 +15,8 @@ client = TestClient(ingest_app)
 
 @pytest.mark.asyncio
 async def test_custom_demo_agent_spans_sent_to_ingest():
-    os.environ["AGENTSCOPE_API_KEY"] = "demo-api-key"
-    os.environ["AGENTSCOPE_INGEST_URL"] = "http://testserver/ingest"
+    os.environ["SPANQUARRY_API_KEY"] = "demo-api-key"
+    os.environ["SPANQUARRY_INGEST_URL"] = "http://testserver/ingest"
 
     received_spans = []
 

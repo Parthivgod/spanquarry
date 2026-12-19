@@ -1,0 +1,23 @@
+x-image-labels: &image-labels
+  org.opencontainers.image.source: https://github.com/Parthivgod/spanquarry
+  org.opencontainers.image.revision: ${SPANQUARRY_REVISION:-local}
+  org.opencontainers.image.licenses: MIT
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      labels: *image-labels
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+      labels: *image-labels
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+      labels: *image-labels

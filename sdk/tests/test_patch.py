@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 import openai
 from openai.resources.chat.completions import Completions, AsyncCompletions
 
-from agentscope.patch import patch
-from agentscope.sender import sender
-from agentscope.schema import Span, SpanStatus
+from spanquarry.patch import patch
+from spanquarry.sender import sender
+from spanquarry.schema import Span, SpanStatus
 
 @pytest.fixture(autouse=True)
 def clear_sender_queue():
@@ -31,8 +31,8 @@ def test_sync_openai_patch_success():
             return mock_response
             
         m.setattr("openai.resources.chat.completions.Completions.create", dummy_sync_create)
-        if hasattr(Completions.create, "_agentscope_patched"):
-            delattr(Completions.create, "_agentscope_patched")
+        if hasattr(Completions.create, "_spanquarry_patched"):
+            delattr(Completions.create, "_spanquarry_patched")
 
         patch(agent_id="sync-agent", trace_id="sync-trace-123")
         
@@ -58,8 +58,8 @@ def test_sync_openai_patch_error_handling():
             raise ValueError("OpenAI Rate Limit Exceeded")
             
         m.setattr("openai.resources.chat.completions.Completions.create", dummy_failing_create)
-        if hasattr(Completions.create, "_agentscope_patched"):
-            delattr(Completions.create, "_agentscope_patched")
+        if hasattr(Completions.create, "_spanquarry_patched"):
+            delattr(Completions.create, "_spanquarry_patched")
 
         patch(agent_id="sync-agent-err", trace_id="sync-trace-err")
         
@@ -87,8 +87,8 @@ async def test_async_openai_patch_success():
             return mock_response
             
         m.setattr("openai.resources.chat.completions.AsyncCompletions.create", dummy_async_create)
-        if hasattr(AsyncCompletions.create, "_agentscope_patched"):
-            delattr(AsyncCompletions.create, "_agentscope_patched")
+        if hasattr(AsyncCompletions.create, "_spanquarry_patched"):
+            delattr(AsyncCompletions.create, "_spanquarry_patched")
 
         patch(agent_id="async-agent", trace_id="async-trace-123")
         
@@ -106,7 +106,7 @@ async def test_async_openai_patch_success():
     assert span.token_usage.completion_tokens == 5
 
 def test_extract_token_usage_malformed_attribute():
-    from agentscope.patch import _extract_token_usage
+    from spanquarry.patch import _extract_token_usage
 
     class BadUsage:
         @property
@@ -121,7 +121,7 @@ def test_extract_token_usage_malformed_attribute():
     assert usage is None
 
 def test_extract_token_usage_string_and_dict_variants():
-    from agentscope.patch import _extract_token_usage
+    from spanquarry.patch import _extract_token_usage
 
     class StringUsage:
         prompt_tokens = "100"
@@ -140,7 +140,7 @@ def test_extract_token_usage_string_and_dict_variants():
     assert usage_dict == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
 
 def test_extract_token_usage_anthropic_format():
-    from agentscope.patch import _extract_token_usage
+    from spanquarry.patch import _extract_token_usage
 
     class AnthropicUsage:
         input_tokens = 60
@@ -248,7 +248,7 @@ async def test_async_anthropic_patch_success():
     assert span.token_usage.total_tokens == 45
 
 def test_extract_token_usage_non_numeric_and_unexpected_types():
-    from agentscope.patch import _extract_token_usage
+    from spanquarry.patch import _extract_token_usage
 
     class UnexpectedUsage:
         prompt_tokens = object()

@@ -1,7 +1,7 @@
 """Evaluate delegation-aware context and privacy-preserving loop detection.
 
 This runner is deliberately independent of any multi-agent framework: it uses
-only AgentScope's ``@trace`` decorator and ordinary Python callables/tasks.
+only SpanQuarry's ``@trace`` decorator and ordinary Python callables/tasks.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ from common import add_repo_paths, distribution, environment_manifest, write_jso
 
 add_repo_paths()
 
-from agentscope.config import reset_redaction_config, set_redaction_enabled
-from agentscope.context import get_execution_context
-from agentscope.schema import Span, SpanStatus
-from agentscope.sender import _prepare_span_for_send, sender
-from agentscope.trace import trace
+from spanquarry.config import reset_redaction_config, set_redaction_enabled
+from spanquarry.context import get_execution_context
+from spanquarry.schema import Span, SpanStatus
+from spanquarry.sender import _prepare_span_for_send, sender
+from spanquarry.trace import trace
 from worker.rules.failure_loops import FailureLoopRule
 
 
@@ -268,8 +268,8 @@ def _privacy_ablation() -> dict[str, Any]:
                 ),
             }
 
-        sentinel = "AGENTSCOPE-SECRET-SENTINEL-9f6bd4"
-        output_sentinel = "AGENTSCOPE-OUTPUT-SENTINEL-3cb7a1"
+        sentinel = "SPANQUARRY-SECRET-SENTINEL-9f6bd4"
+        output_sentinel = "SPANQUARRY-OUTPUT-SENTINEL-3cb7a1"
         secret_span = _prepare_span_for_send(
             _loop_span({"credential": sentinel}, 0).model_copy(
                 update={"output": {"private_result": output_sentinel}}
@@ -289,15 +289,18 @@ def _privacy_ablation() -> dict[str, Any]:
                 samples.append((time.perf_counter_ns() - started) / 1000.0)
             timings[str(size)] = {"iterations": iterations, "microseconds": distribution(samples)}
 
-        from agentscope import privacy
+        from spanquarry import privacy
 
-        first = privacy.compute_progress_fingerprint({"value": "same-secret"})
-        original_key = privacy._HMAC_KEY
-        privacy._HMAC_KEY = b"evaluation-restart-key".ljust(32, b"0")
-        try:
-            after_restart = privacy.compute_progress_fingerprint({"value": "same-secret"})
-        finally:
-            privacy._HMAC_KEY = original_key
+        # Model independently initialized SDK processes through the public key
+        # manager API; the former private scalar key no longer exists.
+        first_manager = privacy.ProgressFingerprintKeyManager(
+            key_factory=lambda _size: b"evaluation-first-key".ljust(32, b"0")
+        )
+        restarted_manager = privacy.ProgressFingerprintKeyManager(
+            key_factory=lambda _size: b"evaluation-restart-key".ljust(32, b"0")
+        )
+        first = first_manager.compute_progress_fingerprints({"value": "same-secret"})[0][1]
+        after_restart = restarted_manager.compute_progress_fingerprints({"value": "same-secret"})[0][1]
 
         return {
             "case_count": len(cases),

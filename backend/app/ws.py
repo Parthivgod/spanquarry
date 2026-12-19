@@ -31,10 +31,10 @@ def _with_stream_cursors(
 ) -> str:
     """Add transport metadata without changing the canonical Span schema."""
     data = json.loads(payload)
-    data["_agentscope_stream"] = stream
-    data["_agentscope_stream_id"] = message_id
-    data["_agentscope_event_cursor"] = event_cursor
-    data["_agentscope_anomaly_cursor"] = anomaly_cursor
+    data["_spanquarry_stream"] = stream
+    data["_spanquarry_stream_id"] = message_id
+    data["_spanquarry_event_cursor"] = event_cursor
+    data["_spanquarry_anomaly_cursor"] = anomaly_cursor
     return json.dumps(data)
 
 @router.websocket("/ws")

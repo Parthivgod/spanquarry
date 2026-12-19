@@ -1,17 +1,24 @@
 import asyncio
 import logging
-from redis_client import redis_client
-from anomaly_store import ensure_anomaly_index, persist_anomaly
-from agentscope.schema import Span
-from rules.engine import AnomalyEngine
+import json
+import sys
+from pathlib import Path
+
+# Keep direct `python worker/main.py` and package-aware tooling on the same imports.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from worker.redis_client import redis_client
+from worker.anomaly_store import ensure_anomaly_index, persist_anomaly
+from spanquarry.schema import Span
+from worker.rules.engine import AnomalyEngine
 from pydantic import ValidationError
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 async def main():
-    logger.info("Starting AgentScope Anomaly Worker...")
+    logger.info("Starting SpanQuarry Anomaly Worker...")
     engine = AnomalyEngine()
+    logger.info("Active anomaly thresholds: %s", json.dumps(engine.active_configuration, sort_keys=True))
     await ensure_anomaly_index(redis_client)
 
     # Retrieve last processed ID to ensure no data loss (FR-4)
@@ -42,8 +49,11 @@ async def main():
                                     anomaly["is_anomaly"] = True
                                     # Persist the live stream record and its
                                     # per-trace history index atomically.
-                                    await persist_anomaly(redis_client, anomaly)
-                                    logger.warning(f"Anomaly detected: {anomaly['rule']} on span {anomaly['span_id']}")
+                                    written = await persist_anomaly(redis_client, anomaly)
+                                    if written:
+                                        logger.warning(f"Anomaly detected: {anomaly['rule']} on span {anomaly['span_id']}")
+                                    else:
+                                        logger.info("Duplicate anomaly skipped: %s on span %s", anomaly['rule'], anomaly['span_id'])
                             except ValidationError as e:
                                 logger.error(f"Failed to validate payload: {e}")
                             except Exception as e:

@@ -3,9 +3,9 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agentscope-sdk"
+name = "spanquarry-sdk"
 version = "0.1.0"
-description = "AgentScope Python SDK for Multi-Agent Observability"
+description = "SpanQuarry Python SDK for Multi-Agent Observability"
 license = { text = "MIT" }
 requires-python = ">=3.9"
 dependencies = [
@@ -26,7 +26,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["agentscope*"]
+include = ["spanquarry*"]
 
 [tool.setuptools.package-data]
-agentscope = ["benchmarks/README.md"]
+spanquarry = ["benchmarks/README.md"]

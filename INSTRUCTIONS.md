@@ -1,7 +1,7 @@
-# AgentScope — Agent Operating Instructions (INSTRUCTIONS.md)
+# SpanQuarry — Agent Operating Instructions (INSTRUCTIONS.md)
 
 **Audience:** Any coding agent (Antigravity, Claude Code, etc.) working autonomously or semi-autonomously in this repository.
-**Read alongside:** `RULES.md` (hard guardrails — read that one first), `AgentScope_PRD.md`, `AgentScope_Build_Plan.md`, `AgentScope_User_Flows.md`.
+**Read alongside:** `RULES.md` (hard guardrails — read that one first), `SpanQuarry_PRD.md`, `SpanQuarry_Build_Plan.md`, `SpanQuarry_User_Flows.md`.
 
 This file is about **how to work**, not what to build. `RULES.md` tells you the boundaries. This file tells you the process for operating inside them.
 
@@ -31,7 +31,7 @@ Before opening a PR during an integration-checkpoint week (Build Plan §5 — We
 **Ask a clarifying question before proceeding when:**
 - The task conflicts with, or is ambiguous against, anything in `RULES.md`.
 - The task would require changing a "Locked Decision" (RULES.md §2) — schema shape, layout library, redaction default, LangGraph hooking mechanism, target LLM client for `patch()`, or the repo/track structure.
-- The task implies AgentScope taking an action on the monitored agent (auto-kill, auto-restart, etc.) — this is never assumed, always confirmed, and per RULES.md §1 almost certainly should be declined and logged as future work instead.
+- The task implies SpanQuarry taking an action on the monitored agent (auto-kill, auto-restart, etc.) — this is never assumed, always confirmed, and per RULES.md §1 almost certainly should be declined and logged as future work instead.
 - You're about to assert a performance/accuracy number (latency, overhead, precision/recall) that hasn't actually been measured this session (RULES.md §6).
 - Two source documents (PRD / Build Plan / User Flows) appear to disagree and you can't resolve it from context — don't guess which one is authoritative; ask.
 - A requirement is genuinely underspecified in a way that would waste real effort if you guess wrong (e.g., exact API response shape not covered anywhere).
@@ -79,7 +79,7 @@ Rules for the changelog itself:
 
 ## 4. Cross-Track Coordination
 
-The three tracks (SDK / Backend+Worker+Infra / Dashboard) are designed to be buildable in parallel but share one contract: the `Span`/`Trace` schema in `sdk/agentscope/schema.py` (Build Plan §1 Decision 2, §3).
+The three tracks (SDK / Backend+Worker+Infra / Dashboard) are designed to be buildable in parallel but share one contract: the `Span`/`Trace` schema in `sdk/spanquarry/schema.py` (Build Plan §1 Decision 2, §3).
 
 - If your task would change that schema, treat it as a breaking, cross-track change: flag it explicitly, don't just edit it and move on, and note in the changelog which other tracks' code may now need review.
 - Respect the integration checkpoints in Build Plan §5 (Weeks 1, 3, 4/M1, 6, 8/M2, 11–12/M3). If you're doing work that's supposed to land at one of these checkpoints, say so in your task plan so a human can sequence it correctly against the other tracks.
@@ -118,9 +118,9 @@ This keeps good ideas from being lost, without letting them quietly creep into "
 |---|---|
 | Is this in scope at all? | `RULES.md` §1 |
 | Is this decision already locked? | `RULES.md` §2 |
-| Full requirement detail / rationale | `AgentScope_PRD.md` |
-| Week-by-week task breakdown, track ownership | `AgentScope_Build_Plan.md` |
-| What should this look like from a user's perspective? | `AgentScope_User_Flows.md` |
+| Full requirement detail / rationale | `SpanQuarry_PRD.md` |
+| Week-by-week task breakdown, track ownership | `SpanQuarry_Build_Plan.md` |
+| What should this look like from a user's perspective? | `SpanQuarry_User_Flows.md` |
 | What changed and why, historically | `CHANGELOG.md` |
 | Good ideas we're not building yet | `docs/future-work.md` |
 

@@ -25,7 +25,7 @@ services:
       - "8000:8000"
     environment:
       - REDIS_URL=redis://redis:6379
-      - AGENTSCOPE_API_KEY=${AGENTSCOPE_API_KEY:-test-key}
+      - SPANQUARRY_API_KEY=${SPANQUARRY_API_KEY:-test-key}
     depends_on:
       redis:
         condition: service_healthy
@@ -41,6 +41,13 @@ services:
       dockerfile: worker/Dockerfile
     environment:
       - REDIS_URL=redis://redis:6379
+      - SPANQUARRY_ANOMALY_FAILURE_LOOP_COUNT=${SPANQUARRY_ANOMALY_FAILURE_LOOP_COUNT:-4}
+      - SPANQUARRY_ANOMALY_FAILURE_LOOP_WINDOW_SECONDS=${SPANQUARRY_ANOMALY_FAILURE_LOOP_WINDOW_SECONDS:-60}
+      - SPANQUARRY_ANOMALY_TIMEOUT_CEILING_SECONDS=${SPANQUARRY_ANOMALY_TIMEOUT_CEILING_SECONDS:-30}
+      - SPANQUARRY_ANOMALY_TOKEN_SINGLE_CALL=${SPANQUARRY_ANOMALY_TOKEN_SINGLE_CALL:-8000}
+      - SPANQUARRY_ANOMALY_TOKEN_SESSION_RATE=${SPANQUARRY_ANOMALY_TOKEN_SESSION_RATE:-20000}
+      - SPANQUARRY_ANOMALY_MESSAGE_STORM_COUNT=${SPANQUARRY_ANOMALY_MESSAGE_STORM_COUNT:-20}
+      - SPANQUARRY_ANOMALY_MESSAGE_STORM_WINDOW_SECONDS=${SPANQUARRY_ANOMALY_MESSAGE_STORM_WINDOW_SECONDS:-5}
     depends_on:
       redis:
         condition: service_healthy
@@ -52,7 +59,7 @@ services:
     restart: unless-stopped
 
   nginx:
-    image: nginx:latest@sha256:798ab669cc2a4ebeb7b049175b2876e94ed6f1b455e0c8d65d8633e9880ad884
+    image: nginx:stable@sha256:d5792f71a9496b833bc08ea834a758c46e2b6a6306c10f4be926f38a656cdc1c
     ports:
       - "80:80"
       - "8443:8443"

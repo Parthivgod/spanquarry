@@ -12,5 +12,7 @@ dist/
 node_modules/
 .DS_Store
 .zcode/
+/.env
+/infra/.env
 infra/nginx/certs/*.key
 infra/nginx/certs/*.crt

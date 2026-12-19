@@ -1,3 +1,18 @@
+## [2026-12-19 14:08 IST] — Prepare SpanQuarry v0.1.0 for public distribution — Track Shared — Codex
+
+**What changed**
+
+- Added the Compose installer and versioned backend, worker, and dashboard images.
+- Added a GitHub Actions workflow to build, verify, and upload images on release tags.
+- Documented the first public release and local SDK examples in the root README.
+
+**Scope**
+
+- The release contains the application, demos, and their verification code.
+- Redis keys retain backward compatibility with existing trace data.
+
+---
+
 # AgentScope Changelog
 
 ## [2026-09-03 20:32] — CI Demo Dependency Closure — Shared — Codex

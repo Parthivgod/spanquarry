@@ -39,12 +39,12 @@ def make_span(trace_id: str) -> dict:
     }
 
 
-class AgentScopeUser(HttpUser):
+class SpanQuarryUser(HttpUser):
     wait_time = between(0.01, 0.05)
 
     def on_start(self):
         import os
-        self.api_key = os.environ.get("AGENTSCOPE_API_KEY", "test-key")
+        self.api_key = os.environ.get("SPANQUARRY_API_KEY", "test-key")
         self.trace_id = f"loadtest-{uuid.uuid4().hex[:8]}"
         # Seed one span so /history for this trace exists
         self.client.post(

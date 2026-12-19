@@ -1,0 +1,62 @@
+name: spanquarry
+
+services:
+  redis:
+    image: redis:7@sha256:e9b2e45ecd47fbb69b877cf8d045d5cccaaaed52524b6e098b4abe8212994f73
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  backend:
+    image: ghcr.io/parthivgod/spanquarry-backend:${SPANQUARRY_VERSION:-v0.1.0}
+    environment:
+      REDIS_URL: redis://redis:6379
+      SPANQUARRY_API_KEY: ${SPANQUARRY_API_KEY:?Set SPANQUARRY_API_KEY in .env}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  worker:
+    image: ghcr.io/parthivgod/spanquarry-worker:${SPANQUARRY_VERSION:-v0.1.0}
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - SPANQUARRY_ANOMALY_FAILURE_LOOP_COUNT
+      - SPANQUARRY_ANOMALY_FAILURE_LOOP_WINDOW_SECONDS
+      - SPANQUARRY_ANOMALY_TIMEOUT_CEILING_SECONDS
+      - SPANQUARRY_ANOMALY_TOKEN_SINGLE_CALL
+      - SPANQUARRY_ANOMALY_TOKEN_SESSION_RATE
+      - SPANQUARRY_ANOMALY_MESSAGE_STORM_COUNT
+      - SPANQUARRY_ANOMALY_MESSAGE_STORM_WINDOW_SECONDS
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dashboard:
+    image: ghcr.io/parthivgod/spanquarry-dashboard:${SPANQUARRY_VERSION:-v0.1.0}
+    ports:
+      - "127.0.0.1:${SPANQUARRY_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1/"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+volumes:
+  redis_data:

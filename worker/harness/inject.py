@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 # This requires hitting the FastAPI ingest endpoint or directly writing to Redis.
 # The PRD says it should be tested via the ingestion path so the full stack is validated.
 
-API_KEY = "test-key"
-INGEST_URL = "http://127.0.0.1:8000/ingest"
+API_KEY = os.environ.get("SPANQUARRY_API_KEY", "test-key")
+INGEST_URL = os.environ.get("SPANQUARRY_INGEST_URL", "http://127.0.0.1:8000/ingest")
 
 def get_base_span():
     return {
@@ -67,7 +67,7 @@ async def inject_timeout():
         await client.post(INGEST_URL, json=span, headers={"Authorization": f"Bearer {API_KEY}"})
 
 async def inject_message_storm():
-    print("Injecting Message Storm (>20/sec)...")
+    print("Injecting Message Storm (>20 trace-level span events within 5s; first flag at 21)...")
     span = get_base_span()
     async with httpx.AsyncClient() as client:
         for i in range(25):
@@ -90,10 +90,18 @@ async def inject_delegation_cycle():
     span2["span_type"] = "delegation"
     span2["agent_id"] = "agent-B"
     span2["output"] = {"delegated_to": "agent-A"}
+
+    # The repeated A must be present as a third span in B's ancestry.
+    span3 = get_base_span()
+    span3["span_id"] = "delegation-3"
+    span3["parent_span_id"] = "delegation-2"
+    span3["span_type"] = "delegation"
+    span3["agent_id"] = "agent-A"
     
     async with httpx.AsyncClient() as client:
-        await client.post(INGEST_URL, json=span1, headers={"Authorization": f"Bearer {API_KEY}"})
-        await client.post(INGEST_URL, json=span2, headers={"Authorization": f"Bearer {API_KEY}"})
+        for span in (span1, span2, span3):
+            response = await client.post(INGEST_URL, json=span, headers={"Authorization": f"Bearer {API_KEY}"})
+            response.raise_for_status()
 
 async def run_all():
     await inject_crash()

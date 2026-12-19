@@ -1,4 +1,4 @@
-"""Matched current-build comparison: AgentScope, Langfuse, and Phoenix.
+"""Matched current-build comparison: SpanQuarry, Langfuse, and Phoenix.
 
 Each invocation evaluates one tool in a fresh Python process so global
 OpenTelemetry instrumentation cannot leak between products. Every tool uses
@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO / "examples" / "langgraph_demo_agent"))
 sys.path.insert(0, str(REPO / "sdk"))
 
 from branching_agent import build_branching_graph  # noqa: E402
-from agentscope import LangGraphAdapter  # noqa: E402
+from spanquarry import LangGraphAdapter  # noqa: E402
 
 
 SEED = 20260831
@@ -103,9 +103,9 @@ def package_versions() -> dict[str, str | None]:
     return result
 
 
-async def snapshot_agentscope() -> int:
+async def snapshot_spanquarry() -> int:
     async with httpx.AsyncClient(timeout=20.0) as client:
-        response = await client.get(os.environ.get("AGENTSCOPE_BASE_URL", "http://localhost") + "/traces")
+        response = await client.get(os.environ.get("SPANQUARRY_BASE_URL", "http://localhost") + "/traces")
         response.raise_for_status()
         return len(response.json()["trace_ids"])
 
@@ -145,7 +145,7 @@ async def snapshot_phoenix() -> int:
 
 async def snapshot(arm: str) -> int:
     return await {
-        "agentscope": snapshot_agentscope,
+        "spanquarry": snapshot_spanquarry,
         "langfuse": snapshot_langfuse,
         "phoenix": snapshot_phoenix,
     }[arm]()
@@ -188,7 +188,7 @@ def initialize_phoenix():
 
 
 def callback_for(arm: str, label: str, index: int):
-    if arm == "agentscope":
+    if arm == "spanquarry":
         return LangGraphAdapter(
             agent_id="comparison-agent",
             trace_id=f"comparison-{label}-{index}-{uuid.uuid4().hex[:8]}",
@@ -200,8 +200,8 @@ def callback_for(arm: str, label: str, index: int):
 
 
 async def flush(arm: str, phoenix_provider=None) -> None:
-    if arm == "agentscope":
-        from agentscope.sender import sender
+    if arm == "spanquarry":
+        from spanquarry.sender import sender
         await asyncio.wait_for(sender.queue.join(), timeout=60.0)
     elif arm == "langfuse":
         from langfuse import get_client
@@ -298,7 +298,7 @@ async def run_phoenix_configurations(runs: int, warmup: int) -> list[dict[str, A
 
 async def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--arm", required=True, choices=("agentscope", "langfuse", "phoenix"))
+    parser.add_argument("--arm", required=True, choices=("spanquarry", "langfuse", "phoenix"))
     parser.add_argument("--runs", type=int, default=30)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--query-samples", type=int, default=20)
@@ -344,7 +344,7 @@ async def main() -> int:
     net_after = psutil.net_io_counters()
 
     payload = {
-        "study": "agentscope_langfuse_phoenix_matched_comparison",
+        "study": "spanquarry_langfuse_phoenix_matched_comparison",
         "arm": args.arm,
         "manifest": environment_manifest(SEED, " ".join(sys.argv)),
         "comparison_packages": package_versions(),

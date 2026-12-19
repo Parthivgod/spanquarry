@@ -156,25 +156,30 @@
 /* ── Threshold bar ────────────────────────────────────────────────── */
 
 .anomaly-panel__bar-labels {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: end;
+  column-gap: 12px;
+  margin-bottom: 16px;
 }
 
 .anomaly-panel__bar-metric {
+  min-width: 0;
   font-size: 10px;
   font-weight: 600;
+  line-height: 1.3;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .anomaly-panel__bar-value {
+  justify-self: end;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .anomaly-panel__bar-value--over {
@@ -215,18 +220,66 @@
 .anomaly-panel__bar-threshold::after {
   content: 'threshold';
   position: absolute;
-  right: 0;
+  right: 1px;
   bottom: calc(100% + 4px);
   font-family: var(--font-mono);
   font-size: 8px;
   color: var(--text-secondary);
-  transform: translateX(50%);
+  transform: none;
 }
 
 .anomaly-panel__note {
   font-size: 11px;
   color: var(--text-secondary);
   margin-top: 6px;
+}
+
+.anomaly-panel__contributors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.anomaly-panel__contributor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 9px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.anomaly-panel__contributor-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.anomaly-panel__contributor-name small {
+  color: var(--text-muted);
+  font-size: 9px;
+}
+
+.anomaly-panel__raw {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.anomaly-panel__raw pre {
+  max-height: 180px;
+  overflow: auto;
+  margin-top: 8px;
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg-inset);
+  border-radius: var(--radius-sm);
 }
 
 /* ── Exception block ──────────────────────────────────────────────── */

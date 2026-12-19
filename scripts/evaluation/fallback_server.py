@@ -22,7 +22,7 @@ import uvicorn
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 sys.path.insert(0, str(REPO_ROOT / "sdk"))
-os.environ.setdefault("AGENTSCOPE_API_KEY", "test-key")
+os.environ.setdefault("SPANQUARRY_API_KEY", "test-key")
 
 from app import history, ingest, redis_client, ws
 

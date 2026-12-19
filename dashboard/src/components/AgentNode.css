@@ -1,5 +1,5 @@
 /*
- * AgentNode.css — Styles for the custom AgentScope graph node card.
+ * AgentNode.css — Styles for the custom SpanQuarry graph node card.
  *
  * Card geometry mirrors the fixed dagre box (layout.ts /
  * --node-card-*): 220×84. The anomalous state is deliberately the
@@ -45,6 +45,22 @@
   align-items: center;
   gap: 7px;
   min-height: 22px;
+}
+
+/* Step number — Steps view only */
+.agent-node__step {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: rgba(139, 92, 246, 0.18);
+  color: #c4b5fd;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .agent-node__type-icon {
@@ -147,6 +163,29 @@
   content: '·';
   margin-right: 6px;
   color: var(--text-muted);
+}
+
+/* ── Semantic zoom (< 0.6) — title + status + anomaly only ───────── */
+.agent-node--semantic-compact {
+  justify-content: center;
+  gap: 0;
+}
+
+.agent-node--semantic-compact .agent-node__top {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  min-height: 22px;
+  transform: translateY(-50%);
+}
+
+.agent-node--semantic-compact .agent-node__status-chip {
+  margin-left: 0;
+}
+
+.agent-node--semantic-compact .agent-node__name {
+  padding-right: 34px;
+  font-size: 14px;
 }
 
 /* ── Handles ─────────────────────────────────────────────────────── */

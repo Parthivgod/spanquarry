@@ -4,7 +4,7 @@
 
 ## Minimum formative session
 
-- One observer who has NOT seen AgentScope before (no familiarity with the dashboard or the project).
+- One observer who has NOT seen SpanQuarry before (no familiarity with the dashboard or the project).
 - ~15 minutes: 2 min brief, ~5 min observation, ~5 min debrief questions, rest buffer.
 - A screen showing the dashboard in Live mode (`npm run dev` in `dashboard/`, local stack running) with the failure injection below ready to trigger.
 

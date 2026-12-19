@@ -1,4 +1,4 @@
-"""Labeled tuning/held-out validation for AgentScope's six fixed rules."""
+"""Labeled tuning/held-out validation for SpanQuarry's six fixed rules."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from common import add_repo_paths, classification_metrics, distribution, environ
 
 add_repo_paths()
 
-from agentscope.schema import Span, SpanStatus, TokenUsage
+from spanquarry.schema import Span, SpanStatus, TokenUsage
 from worker.rules.crashes import CrashRule
 from worker.rules.delegation_cycles import DelegationCycleRule
 from worker.rules.engine import AnomalyEngine, THRESHOLDS

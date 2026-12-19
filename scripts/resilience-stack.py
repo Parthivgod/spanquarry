@@ -28,7 +28,7 @@ import httpx
 REPO = Path(__file__).resolve().parents[1]
 INGEST = "http://localhost/ingest"  # through Nginx
 HEADERS = {"Authorization": "Bearer test-key"}
-REDIS_DB = os.environ.get("AGENTSCOPE_REDIS_DB", "0")
+REDIS_DB = os.environ.get("SPANQUARRY_REDIS_DB", "0")
 
 
 def make_span(trace_id):

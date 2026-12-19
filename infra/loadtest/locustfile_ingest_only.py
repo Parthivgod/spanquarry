@@ -6,7 +6,7 @@ import os
 class IngestOnly(HttpUser):
     wait_time = between(0.01, 0.05)
     def on_start(self):
-        self.api_key = os.environ.get("AGENTSCOPE_API_KEY", "test-key")
+        self.api_key = os.environ.get("SPANQUARRY_API_KEY", "test-key")
     @task
     def ingest(self):
         self.client.post("/ingest", json=make_span("loadtest-ingestonly"),

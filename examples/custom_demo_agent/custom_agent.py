@@ -7,12 +7,12 @@ from typing import Dict, Any
 # Ensure SDK is in path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../sdk")))
 
-from agentscope.trace import trace
-from agentscope.patch import patch
+from spanquarry.trace import trace
+from spanquarry.patch import patch
 
 logger = logging.getLogger(__name__)
 
-# Manual instrumentation for custom functions/tools using @agentscope.trace
+# Manual instrumentation for custom functions/tools using @spanquarry.trace
 @trace(name="fetch_web_data", span_type="tool_call", agent_id="web-data-tool")
 async def fetch_web_data(query: str) -> Dict[str, Any]:
     """Simulates fetching web data as a custom tool call."""
@@ -20,8 +20,8 @@ async def fetch_web_data(query: str) -> Dict[str, Any]:
     return {
         "query": query,
         "results": [
-            {"title": "AgentScope Overview", "snippet": "Self-hosted LLM observability framework."},
-            {"title": "Manual Instrumentation Guide", "snippet": "Use @agentscope.trace and patch() for non-LangGraph agents."}
+            {"title": "SpanQuarry Overview", "snippet": "Self-hosted LLM observability framework."},
+            {"title": "Manual Instrumentation Guide", "snippet": "Use @spanquarry.trace and patch() for non-LangGraph agents."}
         ]
     }
 
@@ -37,13 +37,13 @@ async def process_search_results(data: Dict[str, Any]) -> str:
 async def generate_summary(context: str, query: str) -> str:
     """Simulates generating a response summary."""
     await asyncio.sleep(0.05)
-    return f"Summary for '{query}': AgentScope enables visibility across custom agents via manual instrumentation."
+    return f"Summary for '{query}': SpanQuarry enables visibility across custom agents via manual instrumentation."
 
 @trace(name="custom_agent_run", span_type="delegation", agent_id="custom-demo-agent")
-async def run_custom_agent(query: str = "Explain AgentScope instrumentation", agent_id: str = "custom-demo-agent", trace_id: str = "custom-trace-001") -> Dict[str, Any]:
+async def run_custom_agent(query: str = "Explain SpanQuarry instrumentation", agent_id: str = "custom-demo-agent", trace_id: str = "custom-trace-001") -> Dict[str, Any]:
     """
     Executes the custom agent workflow.
-    Demonstrates Flow 2 (Custom Agent Path) using @agentscope.trace and patch(openai).
+    Demonstrates Flow 2 (Custom Agent Path) using @spanquarry.trace and patch(openai).
     """
     # Apply OpenAI auto-patching if requested/available
     patch(agent_id=agent_id, trace_id=trace_id)

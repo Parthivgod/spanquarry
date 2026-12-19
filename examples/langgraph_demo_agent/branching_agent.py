@@ -2,7 +2,7 @@ import asyncio
 from typing import Dict, Any, Literal
 from typing_extensions import TypedDict
 from langgraph.graph import StateGraph, START, END
-from agentscope import LangGraphAdapter
+from spanquarry import LangGraphAdapter
 
 class BranchingState(TypedDict):
     query: str

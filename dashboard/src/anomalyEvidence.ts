@@ -35,8 +35,8 @@ export const RULE_META: Record<string, { label: string; description: string }> =
     description: 'Token usage exceeded the configured safety threshold.',
   },
   message_storms: {
-    label: 'Message Storm',
-    description: 'An unusually high rate of events was emitted in a short window.',
+    label: 'LLM/Tool Call Storm',
+    description: 'More distinct LLM and tool calls occurred in five seconds than the configured limit.',
   },
   delegation_cycles: {
     label: 'Delegation Cycle',
@@ -48,6 +48,19 @@ export function ruleLabel(rule: string): string {
   return RULE_META[rule]?.label ?? rule.replace(/_/g, ' ');
 }
 
+export function displayRuleMeta(anomaly: AnomalyEvent): { label: string; description: string } {
+  if (anomaly.rule === 'message_storms' && anomaly.details?.signal_scope !== 'llm_tool_calls') {
+    return {
+      label: 'Framework Activity Burst',
+      description: 'This historical rule counted every span type, including routing, prompt and parser activity. It does not establish a flood of LLM or tool calls.',
+    };
+  }
+  return RULE_META[anomaly.rule] ?? {
+    label: ruleLabel(anomaly.rule),
+    description: 'This span matched an anomaly detection rule.',
+  };
+}
+
 /* ── Evidence view-model types ────────────────────────────────────── */
 
 export interface PatternStep {
@@ -57,11 +70,21 @@ export interface PatternStep {
   outcome: 'success' | 'error' | 'running';
 }
 
+export interface ContributingCall {
+  spanId: string;
+  name: string;
+  spanType: string;
+  tokens: number | null;
+  durationMs: number | null;
+}
+
 export type Evidence =
   /** failure_loops — reconstructed sequence of identical calls */
   | { kind: 'call-pattern'; steps: PatternStep[]; repeatCount: number; windowSeconds: number }
   /** timeouts / token_spikes / message_storms — a value vs its threshold */
-  | { kind: 'threshold'; value: number; threshold: number; unit: string; metricLabel: string }
+  | { kind: 'threshold'; value: number; threshold: number; unit: string; metricLabel: string;
+      context?: { title: string; note: string; calls: ContributingCall[]; total: number };
+      scope?: string }
   /** crashes — exception text / empty-output note */
   | { kind: 'exception'; exceptionDetails: string | null; outputEmpty: boolean }
   /** delegation_cycles — the agent path with the repeat */
@@ -159,17 +182,83 @@ export function buildAnomalyEvidence(anomaly: AnomalyEvent, events: SpanEvent[])
     case 'timeouts': {
       const duration = num(details.duration_seconds);
       const threshold = thresholdFromReason(reason, 30);
+      const latest = latestSpansByStart(events);
+      const byId = new Map(latest.map((event) => [event.span_id, event]));
+      const flagged = byId.get(anomaly.span_id);
+      const descendants = latest.filter((candidate) => {
+        if (!flagged || candidate.span_id === flagged.span_id) return false;
+        if (candidate.span_type !== 'llm_call' && candidate.span_type !== 'tool_call') return false;
+        if (!candidate.end_time || Date.parse(candidate.start_time) < Date.parse(flagged.start_time)) return false;
+        if (flagged.end_time && Date.parse(candidate.end_time) > Date.parse(flagged.end_time)) return false;
+        let parentId = candidate.parent_span_id;
+        const visited = new Set<string>();
+        while (parentId && !visited.has(parentId)) {
+          if (parentId === flagged.span_id) return true;
+          visited.add(parentId);
+          parentId = byId.get(parentId)?.parent_span_id ?? null;
+        }
+        return false;
+      });
+      const calls = descendants.map((candidate) => ({
+        spanId: candidate.span_id,
+        name: candidate.name,
+        spanType: candidate.span_type,
+        tokens: candidate.token_usage?.total_tokens ?? null,
+        durationMs: Date.parse(candidate.end_time!) - Date.parse(candidate.start_time),
+      })).sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0));
+      const scope = flagged
+        ? `${flagged.name} (${flagged.parent_span_id ? flagged.span_type : 'whole trace'})`
+        : typeof details.scope_name === 'string' ? details.scope_name : 'Flagged span';
       return {
         kind: 'threshold',
         value: duration ?? threshold,
         threshold,
         unit: 's',
         metricLabel: 'Duration vs timeout ceiling',
+        scope,
+        context: {
+          title: 'Slowest completed LLM/tool calls inside this span',
+          note: 'Call durations can overlap. This alert applies to the enclosing span, not necessarily to an individual call.',
+          calls: calls.slice(0, 5),
+          total: calls.length,
+        },
       };
     }
 
     case 'token_spikes': {
       const single = num(details.tokens);
+      const captured = Array.isArray(details.contributing_calls) ? details.contributing_calls : [];
+      const snapshots = captured.map(asRecord).filter((call) => typeof call.span_id === 'string');
+      const byId = new Map(latestSpansByStart(events).map((event) => [event.span_id, event]));
+      const ids = Array.isArray(details.contributing_span_ids)
+        ? details.contributing_span_ids.filter((id): id is string => typeof id === 'string')
+        : anomaly.contributing_span_ids ?? [anomaly.span_id];
+      const calls: ContributingCall[] = snapshots.length > 0
+        ? snapshots.map((call) => ({
+          spanId: call.span_id as string,
+          name: typeof call.name === 'string' ? call.name : String(call.span_id),
+          spanType: typeof call.span_type === 'string' ? call.span_type : 'llm_call',
+          tokens: num(call.tokens),
+          durationMs: null,
+        }))
+        : ids.map((id) => {
+          const span = byId.get(id);
+          return {
+            spanId: id,
+            name: span?.name ?? id,
+            spanType: span?.span_type ?? 'unknown',
+            tokens: span?.token_usage?.total_tokens ?? null,
+            durationMs: null,
+          };
+        });
+      const context = {
+        title: single != null ? 'Flagged call' : 'Calls in the 60-second token window',
+        note: snapshots.length > 0
+          ? 'Token amounts are the worker snapshot at detection time.'
+          : 'Historical finding: amounts use the latest retained span state and may differ from detection time.',
+        calls: [...calls].sort((a, b) => (b.tokens ?? 0) - (a.tokens ?? 0)).slice(0, 8),
+        total: calls.length,
+      };
       if (single != null) {
         return {
           kind: 'threshold',
@@ -177,6 +266,7 @@ export function buildAnomalyEvidence(anomaly: AnomalyEvent, events: SpanEvent[])
           threshold: thresholdFromReason(reason, 8000),
           unit: ' tok',
           metricLabel: 'Single-call tokens vs threshold',
+          context,
         };
       }
       return {
@@ -185,6 +275,7 @@ export function buildAnomalyEvidence(anomaly: AnomalyEvent, events: SpanEvent[])
         threshold: thresholdFromReason(reason, 20000),
         unit: ' tok',
         metricLabel: 'Tokens in last 60s vs threshold',
+        context,
       };
     }
 
@@ -194,8 +285,9 @@ export function buildAnomalyEvidence(anomaly: AnomalyEvent, events: SpanEvent[])
         kind: 'threshold',
         value: count ?? 0,
         threshold: thresholdFromReason(reason, 20),
-        unit: ' events',
-        metricLabel: 'Events in window vs threshold',
+        unit: anomaly.details?.signal_scope === 'llm_tool_calls' ? ' calls' : ' spans',
+        metricLabel: anomaly.details?.signal_scope === 'llm_tool_calls'
+          ? 'LLM/tool calls in 5s vs threshold' : 'All span types in 5s vs threshold',
       };
     }
 

@@ -4,7 +4,7 @@ services:
   backend:
     environment:
       REDIS_URL: redis://redis:6379/14
-      AGENTSCOPE_API_KEY: ${AGENTSCOPE_API_KEY:-test-key}
+      SPANQUARRY_API_KEY: ${SPANQUARRY_API_KEY:-test-key}
   worker:
     environment:
       REDIS_URL: redis://redis:6379/14

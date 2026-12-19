@@ -13,6 +13,7 @@ export default defineConfig({
       // in a deployed setup the dashboard is served behind the same proxy).
       '/history': 'http://localhost:80',
       '/traces': 'http://localhost:80',
+      '/stats': 'http://localhost:80',
       '/ingest': 'http://localhost:80',
       '/ws': {
         target: 'ws://localhost:80',

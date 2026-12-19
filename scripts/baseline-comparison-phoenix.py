@@ -4,7 +4,7 @@ Week 10 Track B comparative baseline vs Arize Phoenix (PRD §10 Test #8).
 Runs the SAME branching-graph workload (demo-as-is and 100ms/node LLM-bound,
 matching Week 9's overhead benchmark configurations) three ways:
   baseline  — no instrumentation
-  agentscope — LangGraphAdapter + fail-silent sender -> local AgentScope stack
+  spanquarry — LangGraphAdapter + fail-silent sender -> local SpanQuarry stack
   phoenix   — OpenInference LangChain global tracer -> local Phoenix (OTLP gRPC)
 
 Paired, interleaved runs; N per configuration; no outlier removal.
@@ -22,10 +22,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "examples" / "langgraph_demo_agent"))
-sys.path.insert(0, str(REPO / "sdk" / "agentscope" / "benchmarks"))
+sys.path.insert(0, str(REPO / "sdk" / "spanquarry" / "benchmarks"))
 
-os.environ.setdefault("AGENTSCOPE_API_KEY", "test-key")
-os.environ.setdefault("AGENTSCOPE_INGEST_URL", "http://localhost:8000/ingest")
+os.environ.setdefault("SPANQUARRY_API_KEY", "test-key")
+os.environ.setdefault("SPANQUARRY_INGEST_URL", "http://localhost:8000/ingest")
 os.environ.setdefault("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317")
 
 def build_delayed_branching_graph(node_delay_s: float):
@@ -69,7 +69,7 @@ def build_delayed_branching_graph(node_delay_s: float):
 
 
 from branching_agent import build_branching_graph  # noqa: E402
-from agentscope import LangGraphAdapter  # noqa: E402
+from spanquarry import LangGraphAdapter  # noqa: E402
 
 
 def get_phoenix_tracer():
@@ -102,7 +102,7 @@ async def run_config(label, runs, warmup, node_delay_s):
 
     # Separate graph objects per arm: Phoenix's global tracer instruments
     # everything once enabled, so measure Phoenix arms last and do not
-    # interleave arms — order: all baseline, all agentscope, then enable
+    # interleave arms — order: all baseline, all spanquarry, then enable
     # Phoenix and run phoenix arm. (Global tracers cannot be scoped per call.)
     queries = ["Calculate 42 * 10", "Search system status", "Tell me a joke"]
 
@@ -135,12 +135,12 @@ async def run_config(label, runs, warmup, node_delay_s):
 
     print(f"\n--- {label} (n={runs} per arm) ---")
     print(f"{'baseline':<10} mean={statistics.mean(base)*1000:8.2f}ms")
-    print(report("agentscope", scope, base))
+    print(report("spanquarry", scope, base))
     print(report("phoenix", phx, base))
 
 
 async def main(runs):
-    print("Comparative overhead baseline: AgentScope vs Arize Phoenix (same workload)")
+    print("Comparative overhead baseline: SpanQuarry vs Arize Phoenix (same workload)")
     await run_config("demo branching graph as-is", runs, warmup=3, node_delay_s=0.0)
     await run_config("branching graph, 100ms simulated LLM latency/node", runs, warmup=3, node_delay_s=0.1)
     await asyncio.sleep(3.0)  # let exporters flush

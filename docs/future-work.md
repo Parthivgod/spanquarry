@@ -9,9 +9,25 @@ Any idea that's plausible but out of current scope (RULES.md §1), or that's in-
 - **What it would take:** <brief note, optional>
 -->
 
+## Bounded SDK Outage Buffer and Loss Signal
+- **Proposed by:** Privacy and reliability evaluation / 2026-09-07
+- **Why it's deferred:** The shipped `AsyncEventSender` uses an unbounded `asyncio.Queue`. The 2026-09-07 sustained Redis-outage study evaluates a bounded design, but the user explicitly scoped that implementation to the evaluation artifact rather than production behavior.
+- **What it would take:** Add a 10,000-event or 10 MiB cap, whichever is reached first; evict the oldest queued event; expose a monotonic dropped-event counter; specify shutdown/recovery behavior; and add SDK tests proving host calls remain nonblocking while memory remains bounded.
+
+## Durable HMAC Lifecycle and Cross-Restart Equality
+- **Proposed by:** Privacy and reliability evaluation / 2026-09-07; scope corrected after paper integration / 2026-09-18
+- **Current implementation:** Versioned fingerprints and exactly one previous key during a 60-second grace period are shipped. Keys remain process-local; a second rotation inside grace is rejected. This is not pending implementation.
+- **Why the remainder is deferred:** Durable secret storage, cross-restart comparison, automatic rotation policy and chained rotations are outside the approved one-key grace design.
+- **What it would take:** A separately reviewed privacy/key-lifecycle design, secure storage and retirement policy, explicit equality-linkage limits, and cross-restart/chained-rotation tests before changing those boundaries.
+
+## Per-Tenant HMAC Key Scope
+- **Proposed by:** Privacy and reliability evaluation / 2026-09-07
+- **Why it's deferred:** Tenant identity and multi-tenant access control are out of scope under RULES.md §1. The current SDK has one process-local HMAC key, so it cannot claim tenant isolation.
+- **What it would take:** Establish an authenticated tenant identity before hashing, define tenant-key storage/rotation and deletion semantics, prevent cross-tenant key selection, add schema/version handling, and repeat isolation tests under a production key-management implementation.
+
 ## Monitored-Agent Termination Affordance
 - **Proposed by:** Dashboard UI redesign / 2026-08-23
-- **Why it's deferred:** Out of scope under RULES.md §1 and §3 invariant #7. AgentScope detects and explains anomalies; it must not terminate or otherwise remediate the monitored agent automatically or through a dashboard control.
+- **Why it's deferred:** Out of scope under RULES.md §1 and §3 invariant #7. SpanQuarry detects and explains anomalies; it must not terminate or otherwise remediate the monitored agent automatically or through a dashboard control.
 - **What it would take:** An explicit product-scope and safety-policy change, plus a trustworthy process identity/control contract (the current span schema has no PID or equivalent termination target). Until then, the reference image's “Terminate Agent” control is intentionally omitted.
 
 ## Causal Incident Grouping
@@ -27,4 +43,4 @@ Any idea that's plausible but out of current scope (RULES.md §1), or that's in-
 ## Container-Isolated Comparison Telemetry
 - **Proposed by:** Replicated three-way comparison / 2026-09-03
 - **Why it's deferred:** Current process CPU/RSS excludes product server containers, and host network counters can include unrelated traffic.
-- **What it would take:** Pin identical resource limits, record per-container CPU/RSS/network/storage for AgentScope, Langfuse, and Phoenix, and repeat with enough independent hosts or processes for useful uncertainty estimates.
+- **What it would take:** Pin identical resource limits, record per-container CPU/RSS/network/storage for SpanQuarry, Langfuse, and Phoenix, and repeat with enough independent hosts or processes for useful uncertainty estimates.

@@ -15,9 +15,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from agentscope.config import set_redaction_enabled, reset_redaction_config
-from agentscope.schema import Span, SpanStatus
-from agentscope.sender import AsyncEventSender
+from spanquarry.config import set_redaction_enabled, reset_redaction_config
+from spanquarry.privacy import ProgressFingerprintKeyManager
+from spanquarry.schema import Span, SpanStatus
+from spanquarry.sender import AsyncEventSender
 from datetime import datetime, timezone
 
 SECRET_INPUT = "SUPER-SECRET-PROMPT-DO-NOT-LEAK-8675309"
@@ -62,11 +63,11 @@ def make_span():
     )
 
 
-def run_sender_and_drain(url):
+def run_sender_and_drain(url, key_manager=None):
     import asyncio
-    sender = AsyncEventSender()
-    os.environ["AGENTSCOPE_API_KEY"] = "test-key"
-    os.environ["AGENTSCOPE_INGEST_URL"] = url
+    sender = AsyncEventSender(key_manager=key_manager)
+    os.environ["SPANQUARRY_API_KEY"] = "test-key"
+    os.environ["SPANQUARRY_INGEST_URL"] = url
 
     async def drain():
         # send() inside the loop so the fail-silent worker task starts
@@ -77,12 +78,12 @@ def run_sender_and_drain(url):
     asyncio.run(drain())
 
 
-def test_redacted_fields_absent_from_wire(stub_ingest, monkeypatch):
+def test_redacted_fields_absent_from_wire(stub_ingest):
     local_hmac_key = b"WIRE-TEST-LOCAL-HMAC-KEY-NEVER-SEND"
-    monkeypatch.setattr("agentscope.privacy._HMAC_KEY", local_hmac_key)
+    manager = ProgressFingerprintKeyManager(key_factory=lambda _size: local_hmac_key)
     set_redaction_enabled(True)
     try:
-        run_sender_and_drain(stub_ingest)
+        run_sender_and_drain(stub_ingest, manager)
     finally:
         reset_redaction_config()
 
@@ -95,6 +96,7 @@ def test_redacted_fields_absent_from_wire(stub_ingest, monkeypatch):
         assert payload["input"] == "[REDACTED]"
         assert payload["output"] == "[REDACTED]"
         assert payload["progress_fingerprint"]
+        assert len(payload["progress_fingerprints"]) == 1
         assert local_hmac_key.decode("ascii") not in text
         assert local_hmac_key.hex() not in text
 

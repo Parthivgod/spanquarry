@@ -1,8 +1,9 @@
 from typing import Optional, Dict, Any, Set, Tuple
-from agentscope.schema import Span
+from spanquarry.schema import Span
 
 class DelegationCycleRule:
     name = "delegation_cycles"
+    version = "1"
 
     def __init__(self):
         # We need to track the path of delegations.
@@ -30,6 +31,7 @@ class DelegationCycleRule:
         visited_agents = {span.agent_id}
         cycle_detected = False
         path = [span.agent_id]
+        span_path = [span.span_id]
         
         while current_parent:
             parent_info = self.trace_graphs[trace_id].get(current_parent)
@@ -38,6 +40,7 @@ class DelegationCycleRule:
                 
             parent_agent_id, next_parent = parent_info
             path.append(parent_agent_id)
+            span_path.append(current_parent)
             
             if parent_agent_id == span.agent_id:
                 # Cycle!
@@ -49,9 +52,11 @@ class DelegationCycleRule:
         if cycle_detected:
             # We found a cycle
             path.reverse()
+            span_path.reverse()
             return {
                 "reason": f"Delegation cycle detected. Agent '{span.agent_id}' was previously visited in this execution path.",
-                "path": path
+                "path": path,
+                "contributing_span_ids": span_path,
             }
             
         return None

@@ -1,5 +1,5 @@
 /**
- * AgentNode.tsx — Custom React Flow node for AgentScope.
+ * AgentNode.tsx — Custom React Flow node for SpanQuarry.
  *
  * Card anatomy (UI redesign, FR-6):
  *   - Top row: type icon (shape encodes type) + small-caps type label,
@@ -20,7 +20,7 @@
  */
 
 import { memo, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useStore, type NodeProps } from '@xyflow/react';
 import AlertBadge from './AlertBadge';
 import {
   IconLLM,
@@ -38,6 +38,8 @@ import {
 /** Anomaly data shape, matching the worker's WS payload */
 export interface AnomalyData {
   rule: string;
+  label: string;
+  count: number;
   description: string;
   timestamp: string;
 }
@@ -54,6 +56,8 @@ export interface AgentNodeData {
   tokenUsage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
   duration?: number | null;
   anomaly?: AnomalyData | null;
+  /** 1-based step number, set only in the Steps view */
+  step?: number;
   onSelect?: (spanId: string) => void;
   [key: string]: unknown;
 }
@@ -88,12 +92,17 @@ const STATUS_CLASS: Record<string, string> = {
   error: 'agent-node--error',
 };
 
+const SEMANTIC_ZOOM_THRESHOLD = 0.6;
+
 function formatDuration(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 }
 
-function AgentNode({ data, id }: NodeProps) {
+function AgentNode({ data, id, sourcePosition = Position.Bottom, targetPosition = Position.Top }: NodeProps) {
   const nodeData = data as unknown as AgentNodeData;
+  // Subscribe to the threshold result instead of the raw zoom value so large
+  // graphs only rerender when semantic detail actually changes.
+  const isSemanticCompact = useStore((store) => store.transform[2] < SEMANTIC_ZOOM_THRESHOLD);
 
   const TypeIcon = SPAN_TYPE_ICONS[nodeData.spanType] ?? IconFlow;
   const isAnomalous = Boolean(nodeData.anomaly);
@@ -104,7 +113,7 @@ function AgentNode({ data, id }: NodeProps) {
   if (isAnomalous) statusClass += ' agent-node--anomalous';
 
   const statusText = isAnomalous
-    ? `anomalous (${nodeData.anomaly?.rule})`
+    ? `anomalous (${nodeData.anomaly?.label}${nodeData.anomaly && nodeData.anomaly.count > 1 ? ` and ${nodeData.anomaly.count - 1} more` : ''})`
     : nodeData.status;
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -118,24 +127,30 @@ function AgentNode({ data, id }: NodeProps) {
 
   return (
     <div
-      className={`agent-node ${statusClass}`}
+      className={`agent-node ${statusClass}${isSemanticCompact ? ' agent-node--semantic-compact' : ''}`}
+      data-semantic-zoom={isSemanticCompact ? 'compact' : 'detailed'}
       id={`node-${nodeData.label}`}
       role="button"
       tabIndex={0}
-      aria-label={`${SPAN_TYPE_LABELS[nodeData.spanType] ?? nodeData.spanType} node "${nodeData.label}", status ${statusText}. Press Enter to inspect.`}
+      aria-label={`${nodeData.step != null ? `Step ${nodeData.step}, ` : ''}${SPAN_TYPE_LABELS[nodeData.spanType] ?? nodeData.spanType} node "${nodeData.label}", status ${statusText}. Press Enter to inspect.`}
       onKeyDown={onKeyDown}
     >
-      {isAnomalous && <AlertBadge rule={nodeData.anomaly!.rule} />}
+      {isAnomalous && <AlertBadge label={nodeData.anomaly!.label} count={nodeData.anomaly!.count} />}
 
-      <Handle type="target" position={Position.Top} className="agent-node__handle" />
+      <Handle type="target" position={targetPosition} className="agent-node__handle" />
 
       <div className="agent-node__top">
-        <span className="agent-node__type-icon" aria-hidden="true">
-          <TypeIcon size={13} />
-        </span>
-        <span className="agent-node__type">
-          {SPAN_TYPE_LABELS[nodeData.spanType] ?? nodeData.spanType}
-        </span>
+        {!isSemanticCompact && (
+          <>
+            {nodeData.step != null && <span className="agent-node__step">{nodeData.step}</span>}
+            <span className="agent-node__type-icon" aria-hidden="true">
+              <TypeIcon size={13} />
+            </span>
+            <span className="agent-node__type">
+              {SPAN_TYPE_LABELS[nodeData.spanType] ?? nodeData.spanType}
+            </span>
+          </>
+        )}
         <span className={`agent-node__status-chip agent-node__status-chip--${statusKey}`} aria-hidden="true">
           <StatusIcon size={12} />
         </span>
@@ -143,21 +158,23 @@ function AgentNode({ data, id }: NodeProps) {
 
       <div className="agent-node__name" title={nodeData.label}>{nodeData.label}</div>
 
-      <div className="agent-node__meta">
-        <IconClock size={10} className="agent-node__meta-icon" aria-hidden="true" />
-        <span>
-          {nodeData.duration != null
-            ? formatDuration(nodeData.duration)
-            : nodeData.status === 'active'
-              ? 'in progress'
-              : '—'}
-        </span>
-        {nodeData.tokenUsage?.total_tokens != null && (
-          <span className="agent-node__tokens">{nodeData.tokenUsage.total_tokens.toLocaleString()} tok</span>
-        )}
-      </div>
+      {!isSemanticCompact && (
+        <div className="agent-node__meta">
+          <IconClock size={10} className="agent-node__meta-icon" aria-hidden="true" />
+          <span>
+            {nodeData.duration != null
+              ? formatDuration(nodeData.duration)
+              : nodeData.status === 'active'
+                ? 'in progress'
+                : '—'}
+          </span>
+          {nodeData.tokenUsage?.total_tokens != null && (
+            <span className="agent-node__tokens">{nodeData.tokenUsage.total_tokens.toLocaleString()} tok</span>
+          )}
+        </div>
+      )}
 
-      <Handle type="source" position={Position.Bottom} className="agent-node__handle" />
+      <Handle type="source" position={sourcePosition} className="agent-node__handle" />
     </div>
   );
 }

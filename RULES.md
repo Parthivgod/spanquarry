@@ -1,7 +1,11 @@
-# AgentScope — Agent Build Rules (RULES.md)
+# SpanQuarry — Agent Build Rules (RULES.md)
+
+**Branding history:** The former project name, AgentScope, conflicted with the
+Alibaba framework/paper. This is resolved by the SpanQuarry rename; see
+`SpanQuarry_Build_Plan.md` §13.1. Product and architectural decisions are unchanged.
 
 **Audience:** Any autonomous/semi-autonomous coding agent (Antigravity, Claude Code, or human contributor) working in this repository.
-**Status:** Binding. These rules encode locked product decisions from `AgentScope_PRD.md` v1.0 and `AgentScope_Build_Plan.md`. If a task appears to require breaking one of these rules, **stop and ask a human** (see `INSTRUCTIONS.md` §2) rather than proceeding.
+**Status:** Binding. These rules encode locked product decisions from `SpanQuarry_PRD.md` v1.0 and `SpanQuarry_Build_Plan.md`. If a task appears to require breaking one of these rules, **stop and ask a human** (see `INSTRUCTIONS.md` §2) rather than proceeding.
 
 ---
 
@@ -22,7 +26,7 @@ Per PRD §5.2, the following are **explicitly out of scope**. They may look like
 - Native adapters for non-LangGraph frameworks (AutoGen, CrewAI, etc.) beyond the generic decorator/patch adapter
 - ML-based anomaly detection (only the 6 rule-based detectors in PRD §7 are in scope)
 - Native MCP / A2A protocol instrumentation
-- **Any form of automatic remediation** — auto-kill, auto-restart, auto-scale, or any code path that lets AgentScope act on the monitored agent rather than merely observing it (see §4 below — this is the single most important boundary in the whole project)
+- **Any form of automatic remediation** — auto-kill, auto-restart, auto-scale, or any code path that lets SpanQuarry act on the monitored agent rather than merely observing it (see §4 below — this is the single most important boundary in the whole project)
 
 **Do not conflate** API-key ingestion auth (in scope, narrow — secures the `/ingest` endpoint only) with user-facing authentication/RBAC (out of scope). These are different things; do not "helpfully" expand the former into the latter.
 
@@ -35,11 +39,11 @@ These are closed decisions (Build Plan §1). Do not propose alternatives, do not
 | # | Decision |
 |---|---|
 | 1 | Dashboard layout is **hierarchical/dagre** (`@xyflow/react` + `@dagrejs/dagre`) — not force-directed D3. |
-| 2 | Event/span schema is a **Pydantic model** (`Span`, `Trace`) living in exactly one place: `sdk/agentscope/schema.py`. `backend/` and `worker/` consume it via local editable install (`pip install -e ../sdk`) — never redefine or fork the schema. |
-| 3 | The six anomaly rule thresholds start at the PRD §7 draft values (4 calls/60s, 30s timeout, 8k tokens/call, 20 events/sec, etc.) as the Sprint 1 baseline. They are provisional and **must** be re-tuned against the injection harness (Weeks 5–8) before being called final in any report — but do not invent different starting numbers. |
+| 2 | Event/span schema is a **Pydantic model** (`Span`, `Trace`) living in exactly one place: `sdk/spanquarry/schema.py`. `backend/` and `worker/` consume it via local editable install (`pip install -e ../sdk`) — never redefine or fork the schema. |
+| 3 | The six anomaly rule thresholds start at the PRD §7 draft values (4 calls/60s, 30s timeout, 8k tokens/call, more than 20 trace-level span events within 5 seconds — first possible flag at event 21, etc.) as the Sprint 1 baseline. Lifecycle updates count once per span ID. They are provisional and **must** be re-tuned against the injection harness (Weeks 5–8) before being called final in any report — but do not invent different starting numbers. |
 | 4 | Redaction is **opt-in**; default is full capture. Redaction, when enabled, happens **client-side in the SDK** — scrubbed data must never leave the user's process. Do not implement server-side redaction as a substitute. |
 | 5 | LangGraph integration uses the **callback-tracer pattern**: subclass `langchain_core.tracers.base.AsyncBaseTracer`, inject via `config["callbacks"]`. Do not monkey-patch LangGraph internals instead. |
-| 6 | First (and for now, only) LLM client targeted by `agentscope.patch()` is **OpenAI**. |
+| 6 | First (and for now, only) LLM client targeted by `spanquarry.patch()` is **OpenAI**. |
 | 7 | Repository is a **monorepo** with the ownership structure in Build Plan §3 (`sdk/`, `backend/`, `worker/`, `dashboard/`, `infra/`, `examples/`, `docs/`, `manuscript/`). Do not restructure this layout without explicit sign-off — other tracks depend on these paths.
 
 ### Decision #8 — Span schema extension for delegation context and privacy-preserving loop detection
@@ -66,6 +70,51 @@ This decision does not authorize additional anomaly categories, automatic remedi
 
 ---
 
+### Decision #9 — Additive structured tool response status
+
+**Invoking:** Decision #2 and §7 (explicit approval for the canonical `Span` schema)
+
+**Date:** 2026-09-12
+
+**Approved by:** Parthiv Godrihal (explicit in-session approval before implementation)
+
+Authorizes exactly one additive field: `tool_status: Optional[Literal["ok", "error"]] = None`.
+`None` means unavailable. The LangGraph adapter may populate it from an explicit structured
+tool response status or a reported tool exception, never from output-text heuristics.
+Existing producers may omit it. This narrowly closes PRD §7 Crashes / FR-5's non-2xx
+tool-response gap; it does not authorize new detectors, remediation, or enforcement.
+
+### Permanent documented exception — Redis key namespace
+
+**Invoking:** §7 (explicit human instruction for this permanent naming exception)
+
+**Date:** 2026-09-14
+
+**Approved by:** Parthiv Godrihal (explicit in-session instruction)
+
+**Status:** Permanent. This is not a TODO. Only a separately approved, dedicated
+Redis data-migration project may change this exception.
+
+The Redis key namespace remains `agentscope:*` permanently, independent of the
+SpanQuarry branding rename. This deliberately preserves already-running Redis
+state without a live data migration or synchronized flag-day cutover. Renaming
+persisted keys would require a dedicated cutover or dual-read/dual-write
+compatibility shims; neither was in scope for the mechanical identifier rename.
+Retaining these keys is an intentional scope boundary, not an oversight.
+
+The naming domains are explicitly separate:
+
+- Product package names, imports, environment variable prefixes, and all current
+  branding/prose use SpanQuarry (`spanquarry` / `SPANQUARRY_*` as appropriate).
+- Redis key strings use `agentscope:*`: event/anomaly streams, worker checkpoint
+  markers, anomaly dedup SET keys and readiness markers, per-trace lists, metadata
+  and indexes. Their consumers, including stream-name values in WebSocket
+  metadata, retain these exact names.
+
+These naming domains are intentionally out of sync. This is not a bug to fix
+later, and the branding rename does not authorize Redis key rewrites, deletion,
+a data migration, or runtime compatibility logic.
+
 ## 3. Non-Negotiable Architectural Invariants
 
 These apply to every line of code touching the hot path, regardless of which track/file you're in.
@@ -76,7 +125,7 @@ These apply to every line of code touching the hot path, regardless of which tra
 4. **Events are processed in strict arrival order.** Do not reorder by span type, priority, or convenience — anomaly rules (especially loop/cycle detection) depend on causal sequence being preserved.
 5. **One rendering path for live and historical views.** `dashboard/` must reuse the same graph-rendering component for live WebSocket data and for historical replay from stored events. The only permitted difference is the event *source*. Do not build a second "quick" historical view — per Build Plan §11, it will diverge and become a maintenance liability.
 6. **Anomaly worker isolation is load-bearing, not incidental.** The worker must be independently killable and restartable without the ingestion path noticing or losing events. Treat any code that couples worker liveness to ingestion liveness as a bug, not a shortcut.
-7. **Detection ≠ enforcement, everywhere in the codebase.** AgentScope surfaces anomalies; it never acts on the monitored agent. There is no exception to this. If a feature request implies AgentScope taking an action on the agent being watched, it is out of scope — see §1.
+7. **Detection ≠ enforcement, everywhere in the codebase.** SpanQuarry surfaces anomalies; it never acts on the monitored agent. There is no exception to this. If a feature request implies SpanQuarry taking an action on the agent being watched, it is out of scope — see §1.
 8. **No unresolved mocks at integration checkpoints.** A branch cannot be merged into main at a declared integration checkpoint (Build Plan §5) if its CHANGELOG.md entry documents an unresolved mock/stub standing in for a real cross-track connection (e.g., a fake WebSocket, a hardcoded fixture where a real API call belongs, a setInterval-based fake data source in place of real transport). If the upstream dependency is genuinely still blocked on another track, that block applies to the milestone tag — the stub branch does not merge into main as if it were finished.
 
 ---

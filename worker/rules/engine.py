@@ -1,20 +1,19 @@
 from typing import List, Dict, Any
-from agentscope.schema import Span
+from spanquarry.schema import Span
 import logging
+from copy import deepcopy
+from datetime import datetime, timezone
+from worker.config import DEFAULT_THRESHOLDS, load_thresholds
 
 logger = logging.getLogger(__name__)
 
-# Frozen production thresholds validated on the repository's synthetic corpus.
-# Representative field traffic is still required before external generalization.
-THRESHOLDS = {
-    "failure_loops": {"count": 4, "window_seconds": 60},
-    "timeouts": {"ceiling_seconds": 30},
-    "token_spikes": {"single_call": 8000, "session_rate": 20000}, # per minute
-    "message_storms": {"count": 20, "window_seconds": 5},
-}
+# Numeric defaults originate from the repository's synthetic corpus. The storm
+# signal scope changed after the SWE-bench replay; field validation is pending.
+THRESHOLDS = deepcopy(DEFAULT_THRESHOLDS)  # Offline evaluation baseline, never env-mutated.
 
 class AnomalyEngine:
     def __init__(self):
+        self.thresholds = load_thresholds()
         # We instantiate the rules here.
         # They will maintain their own state.
         from .crashes import CrashRule
@@ -26,12 +25,13 @@ class AnomalyEngine:
 
         self.rules = [
             CrashRule(),
-            FailureLoopRule(THRESHOLDS["failure_loops"]),
-            TimeoutRule(THRESHOLDS["timeouts"]),
-            TokenSpikeRule(THRESHOLDS["token_spikes"]),
-            MessageStormRule(THRESHOLDS["message_storms"]),
+            FailureLoopRule(self.thresholds["failure_loops"]),
+            TimeoutRule(self.thresholds["timeouts"]),
+            TokenSpikeRule(self.thresholds["token_spikes"]),
+            MessageStormRule(self.thresholds["message_storms"]),
             DelegationCycleRule(),
         ]
+        self.active_configuration = {rule.name: self._threshold_snapshot(rule.name) for rule in self.rules}
 
     def evaluate(self, span: Span) -> List[Dict[str, Any]]:
         """
@@ -48,9 +48,20 @@ class AnomalyEngine:
                         "span_id": span.span_id,
                         "trace_id": span.trace_id,
                         "agent_id": span.agent_id,
-                        "details": result
+                        "details": result,
+                        "detected_at": datetime.now(timezone.utc).isoformat(),
+                        "contributing_span_ids": result.get("contributing_span_ids", [span.span_id]),
+                        "rule_version": rule.version,
+                        "threshold_snapshot": self._threshold_snapshot(rule.name),
+                        "is_anomaly": True,
                     })
             except Exception as e:
                 logger.error(f"Error evaluating rule {rule.name}: {e}")
                 # Fail silent on rule evaluation error
         return anomalies
+
+    def _threshold_snapshot(self, rule_name: str) -> Dict[str, Any]:
+        snapshot = deepcopy(self.thresholds.get(rule_name, {}))
+        if rule_name == "token_spikes":
+            snapshot["window_seconds"] = 60
+        return snapshot

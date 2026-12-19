@@ -30,6 +30,7 @@ def _clean_redis():
     ]
     keys += r.keys("agentscope:trace:*")
     keys += r.keys("agentscope:trace-payload:*")
+    keys += r.keys("agentscope:trace-meta:*")
     keys += r.keys("agentscope:anomaly-trace:*")
     if keys:
         r.delete(*keys)

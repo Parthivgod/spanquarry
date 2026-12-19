@@ -3,7 +3,7 @@ set -euo pipefail
 
 EXAMPLE_DIR="${1:-examples/langgraph_demo_agent}"
 
-echo "Running AgentScope Dev Preflight Checks..."
+echo "Running SpanQuarry Dev Preflight Checks..."
 
 # 1. Check Docker
 echo -n "1. Checking Docker... "

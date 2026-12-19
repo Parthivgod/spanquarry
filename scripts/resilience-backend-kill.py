@@ -44,8 +44,8 @@ asyncio.run(main())
 def main():
     env = dict(os.environ)
     env.update({
-        "AGENTSCOPE_API_KEY": "test-key",
-        "AGENTSCOPE_INGEST_URL": "http://localhost:8000/ingest",
+        "SPANQUARRY_API_KEY": "test-key",
+        "SPANQUARRY_INGEST_URL": "http://localhost:8000/ingest",
         "PYTHONUNBUFFERED": "1",
     })
     code = AGENT_CODE.replace("{repo}", str(REPO))

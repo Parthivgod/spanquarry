@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test:state-machine": "node scripts/state-machine-test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.0",
+    "@radix-ui/react-popover": "^1.1.23",
     "@types/dagre": "^0.7.54",
     "@xyflow/react": "^12.11.2",
     "react": "^19.2.8",

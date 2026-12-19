@@ -1,1 +1,1 @@
-"""Reproducible evaluation utilities for the AgentScope manuscript."""
+"""Reproducible evaluation utilities for the SpanQuarry manuscript."""

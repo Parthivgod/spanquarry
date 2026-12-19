@@ -40,9 +40,9 @@ Each ordinary specialist performs a graph-controlled tool call and then a real m
 
 The composer joins the specialist notes, appends ticket history when present, and makes one final real model call under a prompt requiring a concise, empathetic, specific customer reply (`agent.py:147-150`, `agent.py:244-251`).
 
-### Zero-rewrite AgentScope attachment
+### Zero-rewrite SpanQuarry attachment
 
-The agent implementation itself has no AgentScope import and no telemetry calls: its imports are LangChain/LangGraph, the three local tools, and the ticket fixtures (`agent.py:20-30`). None of `router_node`, `billing_node`, `technical_node`, `account_node`, or `composer_node` contains AgentScope-specific behavior. Their `RunnableConfig` arguments are normal LangChain configuration objects used to propagate configuration into child tool/runnable calls; they are not coupled to a particular observer.
+The agent implementation itself has no SpanQuarry import and no telemetry calls: its imports are LangChain/LangGraph, the three local tools, and the ticket fixtures (`agent.py:20-30`). None of `router_node`, `billing_node`, `technical_node`, `account_node`, or `composer_node` contains SpanQuarry-specific behavior. Their `RunnableConfig` arguments are normal LangChain configuration objects used to propagate configuration into child tool/runnable calls; they are not coupled to a particular observer.
 
 All observability is attached in `main.py`:
 
@@ -60,7 +60,7 @@ result = await graph.ainvoke(
 
 These are `main.py:74-81`. The adapter import is also confined to `main.py:26`. This implements RULES.md Decision #5 exactly: callback-tracer attachment through `config["callbacks"]`, with no monkey-patching or observability branches in the node logic (`RULES.md:39-42`).
 
-`agent_id_by_run()` maps graph nodes, nested specialist runs, the Bedrock model, and tools to distinct AgentScope `agent_id` values (`main.py:31-60`). This is not needed to execute the agent; it makes the emitted hierarchy semantically meaningful. In particular, assigning tools their own identities prevents a tool child from looking like an immediate revisit of its owning agent, while mapping both `billing` and `BillingAgent` to `billing-agent` lets a genuine nested return to Billing satisfy the delegation-cycle detector. Unknown LangGraph run names receive `graph-internal-<name>` rather than the root identity (`main.py:53-57`). The changelog records that this mapping was added after shared identities caused false cycle alerts on normal traffic (`CHANGELOG.md:127-140`).
+`agent_id_by_run()` maps graph nodes, nested specialist runs, the Bedrock model, and tools to distinct SpanQuarry `agent_id` values (`main.py:31-60`). This is not needed to execute the agent; it makes the emitted hierarchy semantically meaningful. In particular, assigning tools their own identities prevents a tool child from looking like an immediate revisit of its owning agent, while mapping both `billing` and `BillingAgent` to `billing-agent` lets a genuine nested return to Billing satisfy the delegation-cycle detector. Unknown LangGraph run names receive `graph-internal-<name>` rather than the root identity (`main.py:53-57`). The changelog records that this mapping was added after shared identities caused false cycle alerts on normal traffic (`CHANGELOG.md:127-140`).
 
 ### Bedrock model and credentials
 
@@ -77,7 +77,7 @@ llm = ChatBedrockConverse(
 
 `MODEL` is `TRIAGE_MODEL` when set, otherwise `openai.gpt-oss-120b-1:0`; `AWS_REGION_DEFAULT` is `AWS_REGION` when set, otherwise `us-east-1` (`agent.py:38-40`). Thus the default is GPT-OSS 120B through Amazon Bedrock in `us-east-1`, using `langchain_aws.ChatBedrockConverse` (`agent.py:26`). Temperature is zero for relatively stable classification, and completion output is capped at 1,024 tokens so the reasoning model does not unnecessarily approach the 30-second anomaly threshold (`agent.py:62-70`). The graph invokes tools itself, so the model is used only for plain text input/output; it is not asked to perform Bedrock/LangChain tool calling (`agent.py:32-37`, `CHANGELOG.md:127-133`).
 
-No access key is passed to `ChatBedrockConverse` in code. The underlying AWS/Boto credential provider reads standard AWS configuration, while this entry point deliberately requires `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to be present in the environment before it will run (`main.py:63-68`). `AWS_REGION` is read from the environment but has the `us-east-1` fallback above. The root setup also requires the AgentScope stack and its `AGENTSCOPE_API_KEY`/`AGENTSCOPE_INGEST_URL` configuration (`README.md:105-120`).
+No access key is passed to `ChatBedrockConverse` in code. The underlying AWS/Boto credential provider reads standard AWS configuration, while this entry point deliberately requires `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to be present in the environment before it will run (`main.py:63-68`). `AWS_REGION` is read from the environment but has the `us-east-1` fallback above. The root setup also requires the SpanQuarry stack and its `SPANQUARRY_API_KEY`/`SPANQUARRY_INGEST_URL` configuration (`README.md:105-120`).
 
 Every classification, specialist interpretation, and final draft calls this real Bedrock client through `ask_llm()` (`agent.py:87-90`). `_content_text()` handles Bedrock Converse's list-of-content-blocks response and joins its text fields (`agent.py:74-84`).
 
@@ -166,7 +166,7 @@ from `tools.py:30-34`.
 
 At that third specialist consultation—the first revisit—the new `billing-agent` or `technical-agent` span has an ancestor carrying the same `agent_id`. Because the adapter emits active spans on run creation, the delegation rule can flag the revisit as soon as that nested run begins. Before this point there have normally been **three real LLM calls total** (router plus two specialist calls) and **two actual tool calls**. This rule is path-based; the numeric thresholds in Decision #3 do not apply to it.
 
-The run does not stop when AgentScope detects the anomaly. `_reroute()` permits depths 0, 1, 2, and 3, then refuses another hand-off when `depth >= MAX_HANDOFF_DEPTH` (`agent.py:187-216`). A fully compliant ping-pong therefore performs four specialist LLM calls, two cached tool lookups total, and then one composer LLM call: approximately **six real LLM calls and two tool calls for the full ticket**. This is an application guardrail; AgentScope remains detection-only, as required by `RULES.md:51-58`.
+The run does not stop when SpanQuarry detects the anomaly. `_reroute()` permits depths 0, 1, 2, and 3, then refuses another hand-off when `depth >= MAX_HANDOFF_DEPTH` (`agent.py:187-216`). A fully compliant ping-pong therefore performs four specialist LLM calls, two cached tool lookups total, and then one composer LLM call: approximately **six real LLM calls and two tool calls for the full ticket**. This is an application guardrail; SpanQuarry remains detection-only, as required by `RULES.md:51-58`.
 
 **Real versus fixture.** Every routing, specialist, and composer LLM call is a real GPT-OSS 120B Bedrock request doing real classification/reasoning/drafting. The two returned tool facts for this ticket ID are the rigged fixtures. The hand-off also depends on the real model obeying the exact reroute instruction; its response is not mocked.
 
@@ -190,7 +190,7 @@ if ticket_id.startswith("FAIL-LOOP"):
 
 The detector hashes `span.name` plus sorted `span.input`, groups by `agent_id`, keeps a 60-second window, and flags when the current signature count is at least four (`worker/rules/failure_loops.py:18-55`). The adapter maps all these tool runs to `account-lookup-tool` (`main.py:45-49`), so their signatures match.
 
-There is a subtle but important current behavior: `LangGraphAdapter` emits each run once on creation and again on completion (`sdk/agentscope/adapters/langgraph.py:103-111`), and the worker evaluates both events. Consequently, on a fresh worker the “four identical calls” counter reaches four on the **completion event of the second actual tool invocation**, not on the fourth invocation. The code still executes all five retries, producing ten matching span events; the changelog's live observation explicitly reported the signature as seen 10 times (`CHANGELOG.md:135-140`). This differs from the simplified intended description “four identical calls inside 60 seconds”; see Discrepancies Noticed.
+There is a subtle but important current behavior: `LangGraphAdapter` emits each run once on creation and again on completion (`sdk/spanquarry/adapters/langgraph.py:103-111`), and the worker evaluates both events. Consequently, on a fresh worker the “four identical calls” counter reaches four on the **completion event of the second actual tool invocation**, not on the fourth invocation. The code still executes all five retries, producing ten matching span events; the changelog's live observation explicitly reported the signature as seen 10 times (`CHANGELOG.md:135-140`). This differs from the simplified intended description “four identical calls inside 60 seconds”; see Discrepancies Noticed.
 
 **Real versus fixture.** The router, Account's interpretation, and Composer are real GPT-OSS 120B calls. Only the five repeated account-store results are rigged strings. No model response is forced, and there is no LLM call inside each retry iteration.
 
@@ -235,7 +235,7 @@ The composer explicitly appends this history to its user prompt when it is non-e
 1. Router makes a real Bedrock classification call. Its prompt contains only subject/body, not the large history (`agent.py:114-115`).
 2. Billing makes one normal `check_billing_history` tool call and one real Bedrock specialist call. The specialist prompt also does not include `state["history"]`.
 3. Composer receives the accumulated notes and appends the approximately 100 KB history, then makes one **real** Bedrock call over that genuinely large input.
-4. On the completed composer LLM span, the adapter extracts Bedrock's actual usage metadata (`sdk/agentscope/adapters/langgraph.py:53-81`). The token rule flags a single call only when `total_tokens > 8000`, not when it equals 8,000 (`worker/rules/token_spikes.py:17-28`). Thus the rule fires after the one oversized Composer request completes—the third real LLM call in the expected run. `max_tokens=1024` caps generated output, not the input history, so it does not prevent the spike.
+4. On the completed composer LLM span, the adapter extracts Bedrock's actual usage metadata (`sdk/spanquarry/adapters/langgraph.py:53-81`). The token rule flags a single call only when `total_tokens > 8000`, not when it equals 8,000 (`worker/rules/token_spikes.py:17-28`). Thus the rule fires after the one oversized Composer request completes—the third real LLM call in the expected run. `max_tokens=1024` caps generated output, not the input history, so it does not prevent the spike.
 
 The fixture size is pinned by an offline test requiring the ticket text/history to exceed 8,000 `cl100k_base` tokens (`test_support_demo.py:43-50`). In the recorded Bedrock run, the composer reported 37,984 prompt plus 485 completion tokens (38,469 total), comfortably above the threshold (`CHANGELOG.md:66-69`).
 
@@ -247,16 +247,16 @@ The fixture size is pinned by an offline test requiring the ticket text/history 
 
 `MAX_LLM_CALLS = 15` and the shared `CallBudget` are defined at `agent.py:38-59`. Every call flows through `ask_llm()`, which runs `budget.check()` immediately before `llm.ainvoke()` (`agent.py:87-90`). `run_ticket()` resets `budget.used` to zero before each ticket (`main.py:71-73`), and `main()` runs tickets sequentially (`main.py:110-112`).
 
-The first 15 LLM calls are allowed. On an attempted sixteenth call, `check()` sees `used >= limit` and raises `CallBudgetExceeded` before contacting Bedrock. `run_ticket()` catches that exception and prints `ABORTED by demo safety net: ...` (`main.py:80-84`). It does not cap tool calls, terminate a Bedrock call already in progress, or represent AgentScope enforcement. It is demo-application cost containment, consistent with the detection-versus-enforcement boundary in `RULES.md:57`.
+The first 15 LLM calls are allowed. On an attempted sixteenth call, `check()` sees `used >= limit` and raises `CallBudgetExceeded` before contacting Bedrock. `run_ticket()` catches that exception and prints `ABORTED by demo safety net: ...` (`main.py:80-84`). It does not cap tool calls, terminate a Bedrock call already in progress, or represent SpanQuarry enforcement. It is demo-application cost containment, consistent with the detection-versus-enforcement boundary in `RULES.md:57`.
 
 ### Runtime and credential requirements
 
 The current root instructions require:
 
-- The local AgentScope stack and dashboard when demonstrating live traces (`README.md:12-50`, `RUN_ORDER.md:3-6`).
-- `langgraph`, `langchain-core`, `langchain-aws`, Boto3, and the local AgentScope SDK (`requirements.txt:1-6`).
+- The local SpanQuarry stack and dashboard when demonstrating live traces (`README.md:12-50`, `RUN_ORDER.md:3-6`).
+- `langgraph`, `langchain-core`, `langchain-aws`, Boto3, and the local SpanQuarry SDK (`requirements.txt:1-6`).
 - `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`; the README also tells the operator to set `AWS_REGION=us-east-1` (`README.md:105-116`).
-- `AGENTSCOPE_API_KEY` (the local example uses `test-key`) and `AGENTSCOPE_INGEST_URL` (`README.md:110-116`).
+- `SPANQUARRY_API_KEY` (the local example uses `test-key`) and `SPANQUARRY_INGEST_URL` (`README.md:110-116`).
 
 These are billable, networked Bedrock calls. A full eight-ticket run was historically estimated at a few cents (`README.md:108`), while the hard ceiling and 1,024-token output limit bound accidental spend and latency. The price statement is a historical/demo estimate, not a calculation performed by this document.
 
@@ -268,14 +268,14 @@ These are billable, networked Bedrock calls. A full eight-ticket run was histori
 2. `DELEGATION-CYCLE-001`: use the most visually legible anomaly as the opener—the nested Billing/Technical ping-pong and revisit badge (`RUN_ORDER.md:21-32`).
 3. `FAIL-LOOP-002`: inspect repeated account lookup spans and the failure-loop evidence (`RUN_ORDER.md:34-43`).
 4. `TOKEN-SPIKE-004`: inspect the Composer's actual Bedrock token usage and show a cost/context-hygiene issue (`RUN_ORDER.md:45-54`).
-5. `TIMEOUT-003`: close with the slow case because the injected sleep makes it take roughly 35 seconds end to end (`RUN_ORDER.md:56-65`). It also reinforces that AgentScope reports the condition without controlling the monitored application.
+5. `TIMEOUT-003`: close with the slow case because the injected sleep makes it take roughly 35 seconds end to end (`RUN_ORDER.md:56-65`). It also reinforces that SpanQuarry reports the condition without controlling the monitored application.
 6. Optional encore: run `python main.py happy` to show normal behavior again (`RUN_ORDER.md:67-71`).
 
 The ordering is a presentation choice rather than a dependency between tickets: establish trust with normal traffic, lead the anomaly sequence with the strongest graph visual, keep the faster anomaly examples together, and defer the intentionally slow timeout until last.
 
 ## Discrepancies Noticed
 
-1. **Stale OpenAI/gpt-4o-mini comments remain after the Bedrock migration.** `agent.py:15-17` still calls `gpt-4o-mini` the default even though `agent.py:38-70` uses GPT-OSS 120B/Bedrock. `main.py:8-12` still tells operators to export `OPENAI_API_KEY`, while the executable check requires AWS keys (`main.py:63-68`). This conflicts with the Bedrock migration recorded at `CHANGELOG.md:127-133` and the current root README.
+1. **Stale gpt-4o-mini comments remain in agent.py after the Bedrock migration.** `agent.py:15-17` still calls `gpt-4o-mini` the default even though `agent.py:38-70` uses GPT-OSS 120B/Bedrock. The old OpenAI instructions in `main.py` were corrected on 2026-09-18: its usage now names AWS/Bedrock and PowerShell. Startup checks ingestion auth before importing the model client; `python main.py --check-ingest` runs without AWS credentials, model calls or stored spans. Missing or mismatched `SPANQUARRY_API_KEY` exits with an actionable error rather than spending on a ticket whose spans will all be rejected. The SDK's runtime delivery remains fail-silent. Remaining line references in this dated internals analysis describe its original snapshot.
 
 2. **The failure-loop threshold counts span events, not actual invocations.** The intended language is “at least four identical calls in 60 seconds” (`RULES.md:39`, `RUN_ORDER.md:40-43`), but the adapter emits both start and completion for a tool run and the worker counts both. On a fresh worker, two actual tool invocations supply four matching events and can trigger the rule. The five-invocation fixture supplies ten events, matching the changelog's observed “seen 10x” result. Additionally, `FailureLoopRule.history` is keyed only by `agent_id`, not by trace ID (`worker/rules/failure_loops.py:15-16`, `worker/rules/failure_loops.py:32-49`), so earlier tickets handled by the same long-lived worker can make a later trace fire even sooner.
 

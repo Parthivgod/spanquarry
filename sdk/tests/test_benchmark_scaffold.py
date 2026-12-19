@@ -5,7 +5,7 @@ import sys
 # Ensure SDK is in path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from agentscope.benchmarks.overhead_benchmark import OverheadBenchmark, dummy_workload
+from spanquarry.benchmarks.overhead_benchmark import OverheadBenchmark, dummy_workload
 
 def test_overhead_benchmark_scaffold_runs():
     benchmark = OverheadBenchmark(warmup_runs=2, benchmark_runs=5)

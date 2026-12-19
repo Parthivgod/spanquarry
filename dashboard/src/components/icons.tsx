@@ -1,5 +1,5 @@
 /**
- * icons.tsx — Inline SVG icon set for the AgentScope dashboard.
+ * icons.tsx — Inline SVG icon set for the SpanQuarry dashboard.
  *
  * Design constraints (FR-6 / Week 9 a11y pass, kept in the UI redesign):
  *   - Every node TYPE icon is distinguishable by SHAPE, not just color

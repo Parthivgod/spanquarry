@@ -1,9 +1,10 @@
 from typing import Optional, Dict, Any
-from agentscope.schema import Span
+from spanquarry.schema import Span
 from datetime import datetime, timezone
 
 class TimeoutRule:
     name = "timeouts"
+    version = "2"
 
     def __init__(self, thresholds: Dict[str, Any]):
         # Frozen baseline validated on the synthetic corpus; field tuning remains pending.
@@ -16,7 +17,10 @@ class TimeoutRule:
             if duration > self.ceiling_seconds:
                 return {
                     "reason": f"Span duration ({duration:.2f}s) exceeded timeout ceiling ({self.ceiling_seconds}s)",
-                    "duration_seconds": duration
+                    "duration_seconds": duration,
+                    "scope_name": span.name,
+                    "scope_span_type": span.span_type,
+                    "scope_parent_span_id": span.parent_span_id,
                 }
         else:
             # If the span hasn't ended yet, we could check against current time
@@ -28,7 +32,10 @@ class TimeoutRule:
             if duration > self.ceiling_seconds:
                 return {
                     "reason": f"Span is incomplete and has already exceeded timeout ceiling ({self.ceiling_seconds}s)",
-                    "duration_seconds": duration
+                    "duration_seconds": duration,
+                    "scope_name": span.name,
+                    "scope_span_type": span.span_type,
+                    "scope_parent_span_id": span.parent_span_id,
                 }
                 
         return None

@@ -1,5 +1,5 @@
 /**
- * layout.ts — Dagre auto-layout for the AgentScope execution graph.
+ * layout.ts — Dagre auto-layout for the SpanQuarry execution graph.
  *
  * Uses @dagrejs/dagre to compute hierarchical (top-to-bottom) positions
  * for React Flow nodes/edges. This is the single layout function used by
@@ -12,7 +12,7 @@
  */
 
 import dagre from '@dagrejs/dagre';
-import type { Node, Edge } from '@xyflow/react';
+import { Position, type Node, type Edge } from '@xyflow/react';
 
 /** Default dimensions used for dagre node sizing.
  *  Must mirror the rendered card size (AgentNode.css --node-card-*) so
@@ -90,6 +90,31 @@ export function getLayoutedElements(
   });
 
   return { nodes: layoutedNodes, edges };
+}
+
+/**
+ * Lay an ordered list of nodes out as a "snake": left-to-right on even
+ * rows, right-to-left on odd rows, so consecutive steps stay adjacent and
+ * a 15-step trace fits the canvas without shrinking cards to unreadable
+ * size. Handles face along the row; the row-end edge makes a U-turn.
+ */
+export function getSnakeLayout(
+  nodes: Node[],
+  columns = 4,
+  { gapX = 64, gapY = 72 }: { gapX?: number; gapY?: number } = {}
+): Node[] {
+  return nodes.map((node, index) => {
+    const row = Math.floor(index / columns);
+    const offset = index % columns;
+    const reversed = row % 2 === 1;
+    const column = reversed ? columns - 1 - offset : offset;
+    return {
+      ...node,
+      position: { x: column * (NODE_WIDTH + gapX), y: row * (NODE_HEIGHT + gapY) },
+      targetPosition: reversed ? Position.Right : Position.Left,
+      sourcePosition: reversed ? Position.Left : Position.Right,
+    };
+  });
 }
 
 export { NODE_WIDTH, NODE_HEIGHT };
